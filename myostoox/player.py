@@ -8,6 +8,14 @@ import sys
 
 DEBUG_MYOSTOOX = bool(os.environ.get("MYOSTOOX_DEBUG", "").strip())
 
+if DEBUG_MYOSTOOX:
+    try:  # gel : `kill -USR1 <pid>` -> piles Python de tous les threads (stderr)
+        import faulthandler as _fh
+        import signal as _sig
+        _fh.register(_sig.SIGUSR1, all_threads=True)
+    except Exception:
+        pass
+
 
 def zero_copy_enabled():
     """Opt-in GL/native path closer to zero-copy (default: off = 1.5.2 behaviour)."""
@@ -350,25 +358,18 @@ def _make_hdr_tonemap_chain():
         return None
 
 
-# --- Porte anti-méta (sous-titres + glshader) -----------------------------
-# glshader perd GstVideoOverlayComposition. Quand un sous-titre est ACTIF, on
-# empêche textoverlay/assrender de négocier la méta : il brûle alors le texte
-# dans les pixels, avant le shader. On le fait en répondant "non" aux requêtes
-# CAPS/ACCEPT_CAPS dont le filtre contient la feature de la méta, sur le pad
-# d'entrée du bin sink. Contrairement à un capsfilter, cela ne restreint PAS le
-# type de mémoire (VAMemory/DMABuf/GLMemory) : le zéro-copie reste possible
-# tant qu'aucun sous-titre n'est actif. Quand il l'est, le burn impose de toute
-# façon une frame en mémoire système (textoverlay ne sait pas écrire en GL).
-_OVERLAY_COMPO_FEATURE = "meta:GstVideoOverlayComposition"
-
-
-def _sub_burn_wanted(app):
-    """True si un sous-titre est réellement actif (donc burn nécessaire)."""
-    mode = os.environ.get("MYOSTOOX_SUB_GUARD", "auto").strip().lower()
-    if mode in ("0", "off", "false", "no"):
-        return False
-    if mode == "always":
-        return True
+# --- Burn des sous-titres avant le shader HDR ------------------------------
+# glshader perd GstVideoOverlayComposition : en HDR, un sous-titre n'est visible
+# que s'il est BRÛLÉ dans les pixels avant le shader. textoverlay/assrender ne
+# brûlent que si l'aval refuse la méta, ce que fait n'importe quel capsfilter
+# sans feature (ex. "video/x-raw,width=[1,1920]" après videoscale : c'était le
+# vrai mécanisme de l'ancien player.py). Le burn impose une frame en mémoire
+# système : on ne le demande donc que quand un sous-titre est actif.
+# La décision est prise à la CONSTRUCTION du sink (jamais en cours de lecture :
+# une renégociation à chaud donne not-negotiated). Aucun code Python dans les
+# threads de streaming, et jamais d'appel à playbin depuis eux.
+def _sub_active(app):
+    """True si un sous-titre est actif (attributs Python uniquement)."""
     try:
         if not getattr(app, "subtitles_enabled", True):
             return False
@@ -379,13 +380,6 @@ def _sub_burn_wanted(app):
                 int(getattr(app, "_custom_subtitle_index", -1)) >= 0
                 or bool(getattr(app, "_active_external_sub_path", None))
             )
-        pl = getattr(app, "player", None)
-        if pl is not None:
-            try:
-                if int(pl.get_property("current-text")) >= 0:
-                    return True
-            except Exception:
-                pass
         if int(getattr(app, "current_subtitle_index", -1)) >= 0:
             return True
         return bool(getattr(app, "_active_external_sub_path", None))
@@ -393,83 +387,147 @@ def _sub_burn_wanted(app):
         return False
 
 
-def _caps_have_overlay_compo(caps):
+def _sub_guard_mode():
+    """auto (défaut) | always (burn dès qu'il y a un HDR) | 0 (jamais)."""
+    return os.environ.get("MYOSTOOX_SUB_GUARD", "auto").strip().lower()
+
+
+def _hdr_burn_needed(app):
+    """True si le sink HDR doit être construit en mode burn (sous-titres)."""
+    mode = _sub_guard_mode()
+    if mode in ("0", "off", "false", "no"):
+        return False
+    path = getattr(app, "current_path", None)
     try:
-        for i in range(caps.get_size()):
-            f = caps.get_features(i)
-            if f is not None and f.contains(_OVERLAY_COMPO_FEATURE):
-                return True
+        if path and getattr(app, "_sub_gate_off_path", None) == path:
+            return False  # repli : cette lecture a échoué avec le burn
     except Exception:
         pass
-    return False
-
-
-def _install_sub_burn_gate(app, queue):
-    """Sonde sur le pad d'entrée du bin sink (voir bloc de commentaire)."""
-    if Gst is None or queue is None:
-        return False
-    try:
-        pad = queue.get_static_pad("sink")
-        if pad is None:
-            return False
-        import time as _time
-        st = {"block": None, "t": 0.0}
-
-        def _current():
-            if st["block"] is None:
-                st["block"] = _sub_burn_wanted(app)
-            return st["block"]
-
-        def _query_probe(_pad, info):
-            try:
-                if not _current():
-                    return Gst.PadProbeReturn.OK
-                q = info.get_query()
-                if q is None:
-                    return Gst.PadProbeReturn.OK
-                if q.type == Gst.QueryType.CAPS:
-                    filt = q.parse_caps()
-                    if filt is not None and _caps_have_overlay_compo(filt):
-                        q.set_caps_result(Gst.Caps.new_empty())
-                        return Gst.PadProbeReturn.HANDLED
-                elif q.type == Gst.QueryType.ACCEPT_CAPS:
-                    c = q.parse_accept_caps()
-                    if c is not None and _caps_have_overlay_compo(c):
-                        q.set_accept_caps_result(False)
-                        return Gst.PadProbeReturn.HANDLED
-            except Exception:
-                pass
-            return Gst.PadProbeReturn.OK
-
-        def _buffer_probe(_pad, info):
-            # Réévalué ~4x/s : un changement de piste force une renégociation.
-            try:
-                now = _time.monotonic()
-                if now - st["t"] < 0.25:
-                    return Gst.PadProbeReturn.OK
-                st["t"] = now
-                want = _sub_burn_wanted(app)
-                if want != st["block"]:
-                    first = st["block"] is None
-                    st["block"] = want
-                    if not first:
-                        _pad.push_event(Gst.Event.new_reconfigure())
-                        if DEBUG_MYOSTOOX:
-                            print(
-                                "[SUB-HDR] burn %s → renégociation"
-                                % ("actif" if want else "inactif (zéro-copie)"),
-                                file=sys.stderr,
-                            )
-            except Exception:
-                pass
-            return Gst.PadProbeReturn.OK
-
-        pad.add_probe(Gst.PadProbeType.QUERY_DOWNSTREAM, _query_probe)
-        pad.add_probe(Gst.PadProbeType.BUFFER, _buffer_probe)
+    if mode == "always":
         return True
+    if _sub_active(app):
+        return True
+    return bool(path) and getattr(app, "_sub_burn_sticky", None) == path
+
+
+def _make_burn_capsfilter():
+    """capsfilter 'hdr-sub-burn' : mémoire système, sans la feature de méta."""
+    if Gst is None:
+        return None
+    try:
+        cf = Gst.ElementFactory.make("capsfilter", "hdr-sub-burn")
+        if cf is None:
+            return None
+        cf.set_property("caps", Gst.Caps.from_string("video/x-raw"))
+        return cf
     except Exception as e:
-        print("sub burn gate:", e, file=sys.stderr)
-        return False
+        print("sub burn capsfilter:", e, file=sys.stderr)
+        return None
+
+
+def _debug_dump_video_caps(app):
+    """DEBUG : caps négociées (format / type de mémoire) des éléments clés."""
+    try:
+        pipe = app._active_pipeline()
+    except Exception:
+        pipe = getattr(app, "player", None)
+    if pipe is None:
+        return
+    keep = {
+        "vah265dec", "vah264dec", "avdec_h265", "avdec_h264", "vapostproc",
+        "videoconvert", "videoconvertscale", "videoscale", "textoverlay",
+        "assrender", "glupload", "glcolorconvert", "glshader", "glimagesink",
+    }
+    print("[SUB-HDR] --- caps négociées ---", file=sys.stderr)
+    try:
+        for el in pipe.iterate_recurse():
+            try:
+                fac = el.get_factory()
+                fname = fac.get_name() if fac is not None else ""
+            except Exception:
+                continue
+            if fname not in keep:
+                continue
+            for pad in el.pads:
+                try:
+                    caps = pad.get_current_caps()
+                    if caps is None:
+                        continue
+                    print(
+                        "[SUB-HDR] %s.%s: %s"
+                        % (el.get_name(), pad.get_name(), caps.to_string()[:170]),
+                        file=sys.stderr,
+                    )
+                except Exception:
+                    pass
+    except Exception as e:
+        print("[SUB-HDR] dump caps:", repr(e), file=sys.stderr)
+
+
+def _install_sub_restart_watch(app):
+    """Un sous-titre choisi EN COURS de lecture sur un fichier HDR exige un sink
+    construit en mode burn : on relance UNE fois la lecture (même position,
+    même état) ; _ensure_video_sink reconstruit alors le sink. Thread principal
+    uniquement (GLib timeout)."""
+    import time as _time
+    if GLib is None or getattr(app, "_sub_restart_timer", None):
+        return
+    if _sub_guard_mode() in ("0", "off", "false", "no"):
+        return
+    if os.environ.get("MYOSTOOX_SUB_RESTART", "1").strip() == "0":
+        return
+
+    def _tick():
+        try:
+            if (
+                not getattr(app, "_hdr_tonemap_active", False)
+                or getattr(app, "_custom_pipeline", None) is not None
+                or not getattr(app, "is_playing", False)
+            ):
+                return True
+            path = getattr(app, "current_path", None)
+            if not path:
+                return True
+            now_t = _time.monotonic()
+            st = getattr(app, "_sub_restart", None)
+            if not st or st["path"] != path:
+                st = {"path": path, "tries": 0, "t0": now_t, "dumped": False}
+                app._sub_restart = st
+            if _sub_active(app):
+                app._sub_burn_sticky = path  # le burn reste voulu pour ce fichier
+            need = _hdr_burn_needed(app)
+            built = bool(getattr(app, "_sink_burn_built", False))
+            if need and not built and st["tries"] < 1:
+                st["tries"] += 1
+                st["t0"] = now_t
+                st["dumped"] = False
+                fn = getattr(app, "_replay_keeping_state", None)
+                if fn is not None:
+                    if DEBUG_MYOSTOOX:
+                        print(
+                            "[SUB-HDR] sous-titre actif → reconstruction du sink "
+                            "en mode burn (relance propre)",
+                            file=sys.stderr,
+                        )
+                    def _go(p=path):
+                        if (
+                            getattr(app, "is_playing", False)
+                            and getattr(app, "current_path", None) == p
+                        ):
+                            try:
+                                fn(p)
+                            except Exception as e:
+                                print("sub restart:", e, file=sys.stderr)
+                        return False
+                    GLib.idle_add(_go)
+            if DEBUG_MYOSTOOX and not st["dumped"] and now_t - st["t0"] > 4.0:
+                st["dumped"] = True
+                _debug_dump_video_caps(app)
+        except Exception:
+            pass
+        return True
+
+    app._sub_restart_timer = GLib.timeout_add(250, _tick)
 
 
 def _install_overlay_meta_probe(element):
@@ -485,11 +543,17 @@ def _install_overlay_meta_probe(element):
             return
         st = {"n": 0, "meta": 0}
 
+        fn = getattr(_GV, "buffer_get_video_overlay_composition_meta", None)
+        if fn is None:
+            print("[SUB-HDR] sonde méta indisponible (API GstVideo absente)",
+                  file=sys.stderr)
+            return
+
         def _probe(_pad, info):
             try:
                 buf = info.get_buffer()
                 st["n"] += 1
-                has = _GV.buffer_get_video_overlay_composition_meta(buf) is not None
+                has = fn(buf) is not None
                 if has:
                     st["meta"] += 1
                 if st["n"] in (1, 150) or (has and st["meta"] == 1):
@@ -499,8 +563,10 @@ def _install_overlay_meta_probe(element):
                         % (st["n"], st["meta"]),
                         file=sys.stderr,
                     )
-            except Exception:
-                pass
+            except Exception as e:
+                if not st.get("err"):
+                    st["err"] = True
+                    print("[SUB-HDR] sonde méta:", repr(e), file=sys.stderr)
             return Gst.PadProbeReturn.OK
 
         pad.add_probe(Gst.PadProbeType.BUFFER, _probe)
@@ -571,7 +637,7 @@ def _tune_playbin_element(app, element):
             except Exception:
                 pass
         return
-    if name_l == "videoconvert":
+    if name_l in ("videoconvert", "videoconvertscale", "videoscale"):
         try:
             if element.find_property("n-threads"):
                 element.set_property("n-threads", max(1, min(6, ncpu)))
@@ -846,24 +912,44 @@ def _configure_raw_video_sink(app, sink):
 
 
 def _should_downscale_for_display(app, half_res_flag=True):
-    """Downscale disabled by default. Opt-in via MYOSTOOX_FORCE_HALF_RES=1."""
+    """Downscale CPU (<=1920) : uniquement pour une vidéo haute (4K) en HDR
+    quand les sous-titres doivent être brûlés (le burn se fait en mémoire
+    système : autant le faire sur moins de pixels). SDR : jamais (méta +
+    zéro-copie). Env : MYOSTOOX_FORCE_HALF_RES=1 / MYOSTOOX_DISABLE_HALF_RES=1."""
     if not half_res_flag:
+        return False
+    if os.environ.get("MYOSTOOX_DISABLE_HALF_RES", "").strip().lower() in (
+        "1", "true", "yes", "on"
+    ):
         return False
     if os.environ.get("MYOSTOOX_FORCE_HALF_RES", "").strip().lower() in (
         "1", "true", "yes", "on"
     ):
         return True
-    return False
+    try:
+        if not hdr_tonemap_wanted(app) or not _hdr_burn_needed(app):
+            return False
+    except Exception:
+        return False
+    dims = getattr(app, "_current_video_dims", None)
+    try:
+        if dims is not None and len(dims) >= 2:
+            w = int(dims[0] or 0)
+            h = int(dims[1] or 0)
+            if h > 0 and w > 0 and h < 2000:
+                return False
+    except Exception:
+        pass
+    return True  # dimensions inconnues ou vidéo haute
 
 
 def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
     """queue [! videoscale ! caps] [! glupload ! glcolorconvert ! glshader] ! sink.
 
-    Stable: downscale first (max 1920) then HDR shader.
-    With HDR, a query gate on the queue sink pad refuses
-    GstVideoOverlayComposition while a subtitle is active, so subtitles are
-    burned upstream (glshader drops the meta) without constraining memory
-    types (no forced sysmem when subtitles are off).
+    HDR: when a subtitle is active the sink is built in "burn" mode (system
+    memory, optional downscale <=1920) so subtitles survive glshader; without
+    a subtitle it stays zero-copy. A main-thread watch rebuilds it once when a
+    subtitle becomes active mid-stream.
     """
     if sink is None or Gst is None:
         return sink
@@ -893,6 +979,20 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
         need_scale = _should_downscale_for_display(app, half_res)
 
         hdr_chain = _make_hdr_tonemap_chain() if want_hdr else None
+        burn = bool(hdr_chain) and _hdr_burn_needed(app)
+        burn_requested = burn  # état mémorisé = décision, indépendant du downscale
+        if burn and not need_scale:
+            # Pas de downscale : un capsfilter sans feature force le burn.
+            burn_cf = _make_burn_capsfilter()
+            if burn_cf is not None:
+                chain.append(burn_cf)  # 1er élément après la queue
+            else:
+                burn = False
+        try:
+            app._sink_burn_built = bool(burn_requested)
+            app._sub_gate_engaged = bool(burn_requested)
+        except Exception:
+            pass
 
         if need_scale:
             scale = Gst.ElementFactory.make("videoscale", "video-videoscale")
@@ -907,6 +1007,13 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
                         scale.set_property("gamma-decode", False)
                 except Exception:
                     pass
+                try:
+                    if scale.find_property("n-threads") is not None:
+                        scale.set_property(
+                            "n-threads", max(1, min(6, (os.cpu_count() or 2)))
+                        )
+                except Exception:
+                    pass
                 capsfilter.set_property(
                     "caps", Gst.Caps.from_string("video/x-raw,width=(int)[1,1920]")
                 )
@@ -918,7 +1025,7 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
 
         if hdr_chain:
             chain.extend(hdr_chain)
-            _install_sub_burn_gate(app, q)
+            _install_sub_restart_watch(app)
             _install_overlay_meta_probe(hdr_chain[-1])
             try:
                 app._video_sink_has_tonemap = True

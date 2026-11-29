@@ -57,12 +57,22 @@ def _ensure_video_sink(app):
         want_hdr = False
     have_hdr = bool(getattr(app, "_video_sink_has_tonemap", False))
     have = getattr(app, "_video_sink_has_scale", None)
+    # Sous-titres brûlés avant le shader HDR : le sink doit être reconstruit
+    # quand l'état « burn voulu » ne correspond plus à celui du sink en place.
+    want_burn = False
+    try:
+        if want_hdr and _HAS_PLAYER_MOD and hasattr(_py, "_hdr_burn_needed"):
+            want_burn = bool(_py._hdr_burn_needed(app))
+    except Exception:
+        want_burn = False
+    have_burn = bool(getattr(app, "_sink_burn_built", False))
     if (
         getattr(app, "_video_sink_is_real", False)
         and app.video_sink is not None
         and have is not None
         and bool(have) == bool(want_scale)
         and have_hdr == want_hdr
+        and (not (want_hdr and have_hdr) or have_burn == want_burn)
     ):
         return app.video_sink
     try:
@@ -379,11 +389,8 @@ def on_sync_message(app, bus, message):
 def _nudge_video_redraw(app):
     if not app.current_is_video or app.video_sink is None: return False
     try:
-        # Avec la chaîne HDR, video_sink est un Gst.Bin : l'expose doit viser
-        # le glimagesink réel (_video_sink_overlay).
-        target = getattr(app, "_video_sink_overlay", None) or app.video_sink
-        if isinstance(target, GstVideo.VideoOverlay):
-            GstVideo.VideoOverlay.expose(target)
+        if isinstance(app.video_sink, GstVideo.VideoOverlay):
+            GstVideo.VideoOverlay.expose(app.video_sink)
         if app.video_area is not None:
             app.video_area.queue_draw()
     except Exception: pass
