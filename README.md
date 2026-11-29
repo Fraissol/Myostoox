@@ -1,6 +1,6 @@
 <p align="center"> <img src="assets/logo_big2.png" alt="Myostoox logo" width="300"> </p> <p align="center"><br><br> <em>A complete audio player built with GTK3 and GStreamer... but a bit of a video player too.</em> <p align="center">
   <img src="assets/banner.svg" alt="Myostoox — Music · Radio · IPTV · CD/DVD · Video" width="920">
-</p><br> <p align="center"> <strong><a href="https://github.com/Fraissol/Myostoox/raw/refs/heads/main/myostoox_1.5-8_all.deb">📦 Download Myostoox 1.5.8 (.deb)</a></strong> </p><br> 
+</p><br> <p align="center"> <strong><a href="https://github.com/Fraissol/Myostoox/raw/refs/heads/main/myostoox_1.5-9_all.deb">📦 Download Myostoox 1.5.9 (.deb)</a></strong> </p><br> 
 
 # Myostoox
 
@@ -203,17 +203,17 @@ And it brings together music, videos, Internet radio, TV and M3U playlists, as w
 Download the `.deb` package:
 
 <p align="center">
-  <strong><a href="https://github.com/Fraissol/Myostoox/raw/refs/heads/main/myostoox_1.5-8_all.deb">📦 Download Myostoox 1.5.8 (.deb)</a></strong>
+  <strong><a href="https://github.com/Fraissol/Myostoox/raw/refs/heads/main/myostoox_1.5-9_all.deb">📦 Download Myostoox 1.5.9 (.deb)</a></strong>
 </p>
 
 From the directory containing the deb package, open a Terminal and install the application with one of the following commands:
 
 ```bash
-sudo apt install ./myostoox_1.5-8_all.deb
+sudo apt install ./myostoox_1.5-9_all.deb
 
 # or
 
-sudo dpkg -i myostoox_1.5-8_all.deb
+sudo dpkg -i myostoox_1.5-9_all.deb
 
 ```
 
@@ -293,16 +293,67 @@ libaacs0 + KEYDB.cfg (commercial Blu-rays)
 
 ```bash
 Myostoox/
-├── Myostoox.py            # Entry point — GTK UI & orchestration
-├── translations.json      # UI strings (13 languages)
+├── Myostoox.py                 # Entry point — GTK UI & orchestration
+├── translations.json           # UI strings (13 languages)
 ├── logo.png
-└── myostoox/              # Core library
-    ├── config.py          # Paths, resume, autostart
-    ├── playlist.py        # Media types, URI, JSON I/O
-    ├── metadata.py        # Tags, covers, lyrics
-    ├── subtitles.py       # Subtitles & audio tracks
-    ├── player.py          # GStreamer / custom MKV pipeline
-    └── themes.py          # Theme palettes
+└── myostoox/                   # Core library
+    ├── __init__.py
+    ├── associations.py
+    ├── audio_output.py
+    ├── autostart.py
+    ├── chapters.py
+    ├── colorimetry.py
+    ├── colorimetry_props.py
+    ├── compact_player.py
+    ├── config.py               # Paths, resume, autostart
+    ├── cover.py
+    ├── crossfade.py
+    ├── dialogs.py              # Dialogs
+    ├── discs.py
+    ├── equalizer.py
+    ├── gst_debug.py
+    ├── i18n.py
+    ├── instance.py
+    ├── interface.py
+    ├── lyrics.py
+    ├── memory_trim.py
+    ├── menus.py
+    ├── meta_cache.py
+    ├── metadata.py             # Tags, covers, lyrics
+    ├── metadata_panel.py
+    ├── mono_sound.py
+    ├── mpris.py
+    ├── notifications.py
+    ├── now_playing.py
+    ├── optical.py
+    ├── osd.py
+    ├── performance.py
+    ├── playback_rate.py
+    ├── player.py               # GStreamer / custom MKV pipeline
+    ├── playlist.py             # Media types, URI, JSON I/O
+    ├── radio_tv.py
+    ├── recent.py
+    ├── recording.py
+    ├── resume.py
+    ├── screensaver.py
+    ├── scrobbler.py
+    ├── shortcuts.py
+    ├── sleep_timer.py
+    ├── sort_helpers.py
+    ├── state.py
+    ├── state_load.py
+    ├── status.py
+    ├── subs_track.py
+    ├── subtitle_recover.py
+    ├── subtitles.py            # Subtitles & audio tracks
+    ├── themes.py               # Theme palettes
+    ├── tools.py
+    ├── transport.py
+    ├── video_overlay.py
+    ├── volume.py
+    ├── window_borders.py
+    ├── window_placement.py
+    └── window_state.py
 ```
 
 ## Launching
