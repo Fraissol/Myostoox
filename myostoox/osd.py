@@ -988,7 +988,7 @@ def _fs_maybe_show_pause_title(app):
         title = app._local_video_display_title()
         if not title:
             return
-        app._show_fs_toast("tl", title, duration_ms=3500)
+        app._show_fs_toast("tl", title, duration_ms=1800)
     except Exception:
         pass
 

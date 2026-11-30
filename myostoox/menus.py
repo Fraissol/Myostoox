@@ -6,6 +6,14 @@ UI construction only. Actions stay on the window object.
 
 import os
 import sys
+try:
+    from myostoox.playlist import is_stream, is_cdda
+except Exception:
+    try:
+        from playlist import is_stream, is_cdda
+    except Exception:
+        def is_stream(p): return False
+        def is_cdda(p): return False
 
 try:
     import gi
@@ -220,6 +228,7 @@ def show_menu(app, button):
     hdr_item = Gtk.CheckMenuItem(label=app.tr("Tone mapping HDR"))
     hdr_item.set_active(getattr(app, "hdr_tonemap_enabled", True))
     hdr_item.connect("toggled", app._on_hdr_tonemap_toggled)
+    app.hdr_tonemap_menu_item = hdr_item
     perf_menu.append(hdr_item)
     menu.append(perf_item)
     menu.append(Gtk.SeparatorMenuItem())

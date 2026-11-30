@@ -225,12 +225,27 @@ def on_key_press(app, widget, event):
         return True
     if is_text_input_focused(app):
         return False
-    if key_n in ("Return", "Enter", "KP_Enter") and not (
+    if key_n in ("Return", "Enter", "KP_Enter", "space") and not (
         int(getattr(event, "state", 0) or 0) & (
             Gdk.ModifierType.CONTROL_MASK
             | Gdk.ModifierType.MOD1_MASK
         )
     ):
+        # Check nano playlist tree first if it has focus
+        nano_tree = getattr(app, "nano_playlist_tree", None)
+        if nano_tree is not None and nano_tree.has_focus():
+            try:
+                model, it = nano_tree.get_selection().get_selected()
+                if it is not None:
+                    path = model.get_value(it, app.COL_PATH)
+                    if path:
+                        if path == getattr(app, "current_path", None):
+                            app.toggle_pause()
+                        else:
+                            app.play_file(path)
+                        return True
+            except Exception:
+                pass
         tree = getattr(app, "tree", None)
         if tree is not None:
             try:
@@ -248,7 +263,10 @@ def on_key_press(app, widget, event):
                     if iterator is not None:
                         filename = model[iterator][app.COL_PATH]
                         if filename:
-                            app.play_file(filename)
+                            if filename == getattr(app, "current_path", None):
+                                app.toggle_pause()
+                            else:
+                                app.play_file(filename)
                             return True
             except Exception:
                 pass

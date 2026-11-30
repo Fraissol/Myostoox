@@ -8,6 +8,7 @@ Les helpers du module principal sont injectés par bind(globals()).
 import os
 import sys
 import threading
+import time
 from collections import OrderedDict
 
 import gi

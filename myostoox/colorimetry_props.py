@@ -15,8 +15,31 @@ for _ns, _ver in (("Gst", "1.0"), ("GLib", "2.0")):
 from gi.repository import Gst, GLib
 
 
+is_pure_audio_file = None
+is_cdda = None
+is_video_file = None
+is_dvd = None
+is_bluray = None
+is_stream = None
+
+_MAIN_NAMES = (
+    "is_pure_audio_file",
+    "is_cdda",
+    "is_video_file",
+    "is_dvd",
+    "is_bluray",
+    "is_stream",
+)
+
 def bind(ns):
-    return []
+    g = globals()
+    missing = []
+    for name in _MAIN_NAMES:
+        if name in ns:
+            g[name] = ns[name]
+        else:
+            missing.append(name)
+    return missing
 
 
 def _probe_video_size_for_colorimetry(app):
@@ -95,6 +118,10 @@ def _colorimetry_allowed(app):
     path = getattr(app, "current_path", None)
     if not path: return False
     if is_pure_audio_file(path) or is_cdda(path): return False
+    # 4K trop coûteux pour la colorimétrie
+    dims = getattr(app, "_current_video_dims", None)
+    if dims and (dims[0] >= 3840 or dims[1] >= 2160):
+        return False
     if is_video_file(path) or is_dvd(path) or is_bluray(path): return True
     if getattr(app, "current_is_video", False): return True
     if is_stream(path) and (

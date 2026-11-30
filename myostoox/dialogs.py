@@ -491,6 +491,7 @@ def manage_tvs(app, *args):
     )
     dialog.set_default_size(app._ui_s(560), app._ui_s(380))
     dialog.add_button(app.tr("Fermer"), Gtk.ResponseType.CLOSE)
+    app._style_app_dialog(dialog)
     area = dialog.get_content_area()
     area.set_border_width(12)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)

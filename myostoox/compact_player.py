@@ -406,6 +406,16 @@ def toggle_nano_player(app, *args):
         app.mini_player_mode = False
         app.nano_player_mode = True
         app.nano_banner_enabled = False
+        # Ensure top bar is visible when coming from mini + hide playlist
+        try:
+            top = getattr(app, "top_bar", None)
+            top_wrap = getattr(app, "top_bar_wrap", None)
+            for w in (top, top_wrap):
+                if w is not None:
+                    w.set_no_show_all(False)
+                    w.show()
+        except Exception:
+            pass
     else:
         app.nano_player_mode = False
         app.mini_player_mode = False
@@ -936,6 +946,15 @@ def _apply_compact_player_mode(app):
             if nano:
                 try: app.get_style_context().add_class("nano-mode")
                 except Exception: pass
+                # Force top bar visible (may have been hidden by hide_playlist)
+                try:
+                    for attr in ("top_bar", "top_bar_wrap"):
+                        w = getattr(app, attr, None)
+                        if w is not None:
+                            w.set_no_show_all(False)
+                            w.show()
+                except Exception:
+                    pass
                 try:
                     if top is not None:
                         if getattr(app, "nano_vertical", False):

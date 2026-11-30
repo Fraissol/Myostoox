@@ -275,6 +275,22 @@ def toggle_colorimetry_enabled(app, menuitem=None):
         want = bool(menuitem.get_active())
     else:
         want = not bool(getattr(app, "colorimetry_enabled", False))
+    # Mutual exclusion with HDR
+    if want and getattr(app, "hdr_tonemap_enabled", False):
+        app.hdr_tonemap_enabled = False
+        try:
+            import os
+            os.environ["MYOSTOOX_HDR_TONEMAP"] = "off"
+        except Exception:
+            pass
+        try:
+            hdr_item = getattr(app, "hdr_tonemap_menu_item", None)
+            if hdr_item is not None:
+                hdr_item.handler_block_by_func(app._on_hdr_tonemap_toggled)
+                hdr_item.set_active(False)
+                hdr_item.handler_unblock_by_func(app._on_hdr_tonemap_toggled)
+        except Exception:
+            pass
     app.colorimetry_enabled = want
     ok = True
     try:
