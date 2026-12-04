@@ -42,6 +42,15 @@ def bind(ns):
     return missing
 
 
+def _dims_are_4k(dims):
+    try:
+        if dims is not None and len(dims) >= 2:
+            return int(dims[0] or 0) >= 3840 or int(dims[1] or 0) >= 2160
+    except Exception:
+        pass
+    return False
+
+
 def _probe_video_size_for_colorimetry(app):
     try:
         pipe = app._active_pipeline()
@@ -93,6 +102,15 @@ def _maybe_disable_colorimetry_for_4k(app, width=None, height=None):
     app.colorimetry_enabled = False
     try: app._apply_video_colorimetry()
     except Exception: pass
+    # Retirer le filtre déjà en place (c'est lui qui coûte en 4K) : sans cela
+    # la case est décochée mais le pipeline reste chargé.
+    try:
+        if (
+            getattr(app, "_video_color_bin", None) is not None
+            or getattr(app, "_custom_vbalance", None) is not None
+        ):
+            GLib.idle_add(lambda: (app._apply_colorimetry_state(), False)[1])
+    except Exception: pass
     try: app._update_colorimetry_menu_sensitivity()
     except Exception: pass
     try:
@@ -118,10 +136,7 @@ def _colorimetry_allowed(app):
     path = getattr(app, "current_path", None)
     if not path: return False
     if is_pure_audio_file(path) or is_cdda(path): return False
-    # 4K trop coûteux pour la colorimétrie
-    dims = getattr(app, "_current_video_dims", None)
-    if dims and (dims[0] >= 3840 or dims[1] >= 2160):
-        return False
+    if _dims_are_4k(getattr(app, "_current_video_dims", None)): return False  # 4K : coût trop élevé
     if is_video_file(path) or is_dvd(path) or is_bluray(path): return True
     if getattr(app, "current_is_video", False): return True
     if is_stream(path) and (
@@ -132,6 +147,18 @@ def _colorimetry_allowed(app):
     return False
 
 def _update_colorimetry_menu_sensitivity(app):
+    # État cohérent avant d'afficher : 4K impossible ; HDR et colorimétrie
+    # jamais cochés ensemble (le HDR l'emporte en cas de conflit au chargement).
+    try:
+        if bool(getattr(app, "colorimetry_enabled", False)):
+            dims = getattr(app, "_current_video_dims", None)
+            if _dims_are_4k(dims):
+                app._maybe_disable_colorimetry_for_4k(dims[0], dims[1])
+            if bool(getattr(app, "colorimetry_enabled", False)) and bool(
+                getattr(app, "hdr_tonemap_enabled", False)
+            ):
+                app.colorimetry_enabled = False
+    except Exception: pass
     allowed = False
     try:
         allowed = app._colorimetry_allowed()

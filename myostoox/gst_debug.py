@@ -16,8 +16,27 @@ for _ns, _ver in (("Gst", "1.0"),):
 from gi.repository import Gst
 
 
+# Globales du module principal, injectées par bind(globals()). Sans elles,
+# _on_playbin_deep_element_added_debug levait NameError dès sa première ligne :
+# aucun élément n'était réglé (_tune_playbin_element) en mode MYOSTOOX_DEBUG_GST.
+_HAS_PLAYER_MOD = False
+_py = None
+
+_MAIN_NAMES = (
+    "_HAS_PLAYER_MOD",
+    "_py",
+)
+
+
 def bind(ns):
-    return []
+    g = globals()
+    missing = []
+    for name in _MAIN_NAMES:
+        if name in ns:
+            g[name] = ns[name]
+        else:
+            missing.append(name)
+    return missing
 
 
 def _on_playbin_deep_element_added_debug(app, bin, sub_bin, element):

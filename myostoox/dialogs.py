@@ -1130,6 +1130,10 @@ def show_keyboard_shortcuts(app, *args):
     help_btn = dialog.add_button("?", Gtk.ResponseType.HELP)
     try: help_btn.set_tooltip_text(app.tr("Aide raccourcis"))
     except Exception: pass
+    try:
+        app._style_app_dialog(dialog)
+    except Exception:
+        pass
     area = dialog.get_content_area()
     area.set_border_width(12)
     hint = Gtk.Label(
@@ -2842,7 +2846,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.5.9")
+    dialog.set_version("1.5.10")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )

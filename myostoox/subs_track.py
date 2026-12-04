@@ -684,34 +684,81 @@ def _flush_pipeline_at_position(app, pipe=None, pos_seconds=None):
             )
         except Exception:
             pos_ns = 0
+    # Essai A/B (HDR) : MYOSTOOX_SUB_FLUSH=0 supprime ce seek FLUSH quand la
+    # chaîne de tone mapping HDR est active (voir « Failed to upload buffer »).
+    if (
+        os.environ.get("MYOSTOOX_SUB_FLUSH", "").strip() == "0"
+        and getattr(app, "_video_sink_has_tonemap", False)
+    ):
+        if DEBUG_MYOSTOOX:
+            print("[SUB] seek FLUSH ignoré (MYOSTOOX_SUB_FLUSH=0, HDR actif)",
+                  file=sys.stderr)
+        return True
+    if DEBUG_MYOSTOOX:
+        print("[SUB] seek FLUSH|ACCURATE à %.2fs après changement de piste"
+              % (pos_ns / float(Gst.SECOND)), file=sys.stderr)
     gen = app._playback_generation
     serial = int(getattr(app, "_seek_serial", 0) or 0)
     if getattr(app, "_sub_flush_busy_gen", -1) == gen:
         app._sub_flush_again = True
         return True
     app._sub_flush_busy_gen = gen
+    app._sub_flush_started_t = time.monotonic()  # lu par _seek_coalesce_fire
     app._sub_flush_again = False
     flags = Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE
     t0 = time.monotonic()
     done = {"v": False}
 
+    def _user_seek_active():
+        return (
+            bool(getattr(app, "_seek_in_progress", False))
+            or getattr(app, "_seek_pending_target", None) is not None
+            or bool(getattr(app, "user_seeking", False))
+        )
+
+    def _finish(ok):
+        done["v"] = True
+        GLib.idle_add(app._sub_flush_finished, gen, ok, time.monotonic() - t0)
+
     def _worker():
-        if serial != int(getattr(app, "_seek_serial", 0) or 0):
-            done["v"] = True
-            GLib.idle_add(app._sub_flush_finished, gen, True, time.monotonic() - t0)
+        # Un seek utilisateur fait déjà un FLUSH, qui rafraîchit les sous-titres,
+        # et le chemin custom sérialise ses seeks : on lui laisse la place au
+        # lieu de le croiser (deux seeks FLUSH simultanés pouvaient laisser
+        # l'image noire et la lecture figée).
+        deadline = time.monotonic() + 1.5
+        while _user_seek_active() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if serial != int(getattr(app, "_seek_serial", 0) or 0) or _user_seek_active():
+            if DEBUG_MYOSTOOX:
+                print("[SUB] flush abandonné : seek utilisateur en cours",
+                      file=sys.stderr)
+            _finish(True)
+            return
+        seek_ns = pos_ns
+        try:  # position fraîche : la capture initiale peut dater
+            ok_p, p = pipe.query_position(Gst.Format.TIME)
+            if ok_p and p is not None and p >= 0 and abs(int(p) - pos_ns) < 5 * Gst.SECOND:
+                seek_ns = int(p)
+        except Exception:
+            pass
+        # dernière vérification juste avant d'émettre le seek
+        if serial != int(getattr(app, "_seek_serial", 0) or 0) or _user_seek_active():
+            if DEBUG_MYOSTOOX:
+                print("[SUB] flush abandonné : seek utilisateur survenu",
+                      file=sys.stderr)
+            _finish(True)
             return
         ok = False
         try:
-            ok = bool(app._seek_with_rate(pipe, flags, pos_ns))
+            ok = bool(app._seek_with_rate(pipe, flags, seek_ns))
         except Exception as e:
             print("flush pipeline:", e, file=sys.stderr)
         if not ok:
             try:
-                ok = bool(pipe.seek_simple(Gst.Format.TIME, flags, pos_ns))
+                ok = bool(pipe.seek_simple(Gst.Format.TIME, flags, seek_ns))
             except Exception:
                 ok = False
-        done["v"] = True
-        GLib.idle_add(app._sub_flush_finished, gen, ok, time.monotonic() - t0)
+        _finish(ok)
 
     def _watchdog():
         if not done["v"] and gen == app._playback_generation:

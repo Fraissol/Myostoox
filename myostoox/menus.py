@@ -6,6 +6,21 @@ UI construction only. Actions stay on the window object.
 
 import os
 import sys
+
+
+def format_time(seconds):
+    """Même rendu que format_time du module principal (non injecté ici :
+    sans lui le menu Chapitres lève NameError dès qu'il y a des chapitres)."""
+    try:
+        seconds = int(seconds)
+    except Exception:
+        seconds = 0
+    seconds = max(0, seconds)
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
 try:
     from myostoox.playlist import is_stream, is_cdda
 except Exception:
@@ -228,8 +243,8 @@ def show_menu(app, button):
     hdr_item = Gtk.CheckMenuItem(label=app.tr("Tone mapping HDR"))
     hdr_item.set_active(getattr(app, "hdr_tonemap_enabled", True))
     hdr_item.connect("toggled", app._on_hdr_tonemap_toggled)
-    app.hdr_tonemap_menu_item = hdr_item
     perf_menu.append(hdr_item)
+    app.hdr_tonemap_item = hdr_item  # référence : exclusion mutuelle avec la colorimétrie
     menu.append(perf_item)
     menu.append(Gtk.SeparatorMenuItem())
     prefs_menu = Gtk.Menu()
@@ -521,6 +536,9 @@ def _build_colorimetry_menu_item(app):
     color_root = Gtk.MenuItem(label=app.tr("Colorimétrie"))
     color_sub = Gtk.Menu()
     color_check = Gtk.CheckMenuItem(label=app.tr("Activer"))
+    # Jamais HDR et colorimétrie cochés ensemble (le HDR l'emporte au démarrage).
+    if getattr(app, "colorimetry_enabled", False) and getattr(app, "hdr_tonemap_enabled", False):
+        app.colorimetry_enabled = False
     color_check.set_active(bool(getattr(app, "colorimetry_enabled", False)))
     try:
         color_check.set_sensitive(app._colorimetry_allowed())

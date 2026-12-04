@@ -17,8 +17,93 @@ for _ns, _ver in (("Gst", "1.0"), ("GLib", "2.0")):
 from gi.repository import Gst, GLib
 
 
+def _false(_path=None):
+    return False
+
+
+# Helpers du module principal, injectés par bind(globals()). Valeurs par défaut
+# sûres : sans elles, _rebuild_video_color_filter lève NameError dès qu'un
+# fichier est en lecture et l'activation de la colorimétrie échoue.
+is_pure_audio_file = _false
+is_cdda = _false
+is_dvd = _false
+is_bluray = _false
+is_stream = _false
+
+_MAIN_NAMES = (
+    "is_pure_audio_file",
+    "is_cdda",
+    "is_dvd",
+    "is_bluray",
+    "is_stream",
+)
+
+
 def bind(ns):
-    return []
+    g = globals()
+    missing = []
+    for name in _MAIN_NAMES:
+        if name in ns:
+            g[name] = ns[name]
+        else:
+            missing.append(name)
+    return missing
+
+
+def _video_is_4k(app):
+    """True si la vidéo courante est en 4K (coût de la colorimétrie trop élevé)."""
+    dims = getattr(app, "_current_video_dims", None)
+    try:
+        if dims is not None and len(dims) >= 2:
+            w = int(dims[0] or 0)
+            h = int(dims[1] or 0)
+            return w >= 3840 or h >= 2160
+    except Exception:
+        pass
+    return False
+
+
+def _hdr_option_on(app):
+    return bool(getattr(app, "hdr_tonemap_enabled", False))
+
+
+def _color_blocked(app):
+    """Raison pour laquelle la colorimétrie ne doit PAS être appliquée :
+    '4k', 'hdr' (case HDR cochée : exclusion mutuelle) ou None."""
+    if _video_is_4k(app):
+        return "4k"
+    if _hdr_option_on(app):
+        return "hdr"
+    return None
+
+
+def _set_check_quiet(app, item, active):
+    """Coche/décoche une case sans déclencher son gestionnaire (drapeau busy)."""
+    if item is None or not hasattr(item, "set_active"):
+        return
+    prev = getattr(app, "_hdr_color_busy", False)
+    app._hdr_color_busy = True
+    try:
+        if bool(item.get_active()) != bool(active):
+            item.set_active(bool(active))
+    except Exception:
+        pass
+    finally:
+        app._hdr_color_busy = prev
+
+
+def _set_hdr_option(app, on):
+    """Change l'option « Tone mapping HDR » (état, variable d'env, case)."""
+    app.hdr_tonemap_enabled = bool(on)
+    try:
+        os.environ["MYOSTOOX_HDR_TONEMAP"] = "auto" if on else "off"
+    except Exception:
+        pass
+    try:
+        app._need_playbin_rebind = True
+    except Exception:
+        pass
+    _set_check_quiet(app, getattr(app, "hdr_tonemap_item", None), on)
 
 
 def _apply_vpp_tonemap_filter(app):
@@ -89,7 +174,9 @@ def _apply_vpp_tonemap_filter(app):
 def _rebuild_video_color_filter(app, restore_playback=True):
     """Rebuild playbin video-filter (colorimetry panel only)."""
     is_video = bool(getattr(app, "current_is_video", False))
-    color_on = bool(getattr(app, "colorimetry_enabled", False))
+    pref_on = bool(getattr(app, "colorimetry_enabled", False))
+    # Jamais appliquée en 4K, ni si la case HDR est cochée (exclusion mutuelle).
+    color_on = pref_on and not (is_video and _color_blocked(app))
 
     if (
         not is_video
@@ -97,6 +184,8 @@ def _rebuild_video_color_filter(app, restore_playback=True):
         and app._video_color_bin is None
     ):
         return True
+    if pref_on and not color_on and app._video_color_bin is None:
+        return True  # supprimée et aucun filtre à retirer : ne pas relancer
 
     if getattr(app, "_custom_pipeline", None) is not None:
         app._video_balance = None
@@ -137,6 +226,22 @@ def _rebuild_video_color_filter(app, restore_playback=True):
             app.player.set_property("video-filter", None)
         except Exception:
             pass
+
+        # Tone mapping HDR (GL, 10 bits) et colorimétrie (video-filter 8 bits)
+        # sont exclusifs (hdr_tonemap_wanted) : le pipeline étant en NULL, on
+        # réaligne le sink sur l'état courant (chaîne HDR retirée ou remise).
+        if is_video:
+            try:
+                app._ensure_video_sink()
+                app._apply_video_overlay_handle()
+            except Exception as e:
+                print("color filter sink:", e, file=sys.stderr)
+            # Flags playbin recalculés pour l'état courant (jamais NATIVE_VIDEO
+            # avec un video-filter : playsink doit convertir avant le filtre).
+            try:
+                app._configure_playbin_buffers(audio_only=False)
+            except Exception as e:
+                print("color filter flags:", e, file=sys.stderr)
 
         ok = True
 
@@ -227,7 +332,7 @@ def _rebuild_video_color_filter(app, restore_playback=True):
         return False
 
 def _link_through_video_color(app, pipe, prev, sink):
-    if not bool(getattr(app, "colorimetry_enabled", False)):
+    if not bool(getattr(app, "colorimetry_enabled", False)) or _color_blocked(app):
         app._custom_vbalance = None
         app._custom_vgamma = None
         try:
@@ -270,28 +375,8 @@ def _link_through_video_color(app, pipe, prev, sink):
         except Exception:
             return False
 
-def toggle_colorimetry_enabled(app, menuitem=None):
-    if menuitem is not None and hasattr(menuitem, "get_active"):
-        want = bool(menuitem.get_active())
-    else:
-        want = not bool(getattr(app, "colorimetry_enabled", False))
-    # Mutual exclusion with HDR
-    if want and getattr(app, "hdr_tonemap_enabled", False):
-        app.hdr_tonemap_enabled = False
-        try:
-            import os
-            os.environ["MYOSTOOX_HDR_TONEMAP"] = "off"
-        except Exception:
-            pass
-        try:
-            hdr_item = getattr(app, "hdr_tonemap_menu_item", None)
-            if hdr_item is not None:
-                hdr_item.handler_block_by_func(app._on_hdr_tonemap_toggled)
-                hdr_item.set_active(False)
-                hdr_item.handler_unblock_by_func(app._on_hdr_tonemap_toggled)
-        except Exception:
-            pass
-    app.colorimetry_enabled = want
+def _apply_colorimetry_state(app):
+    """Applique l'état courant (filtre posé ou retiré) au pipeline en cours."""
     ok = True
     try:
         custom = getattr(app, "_custom_pipeline", None) is not None
@@ -299,7 +384,7 @@ def toggle_colorimetry_enabled(app, menuitem=None):
         pos = float(getattr(app, "_last_known_position", 0) or 0)
         was_playing = app.is_playing and not app.is_paused
         was_paused = app.is_paused
-        if custom and path and app._colorimetry_allowed():
+        if custom and path and getattr(app, "current_is_video", False):
             try:
                 if not app._play_file_custom_mkv(path):
                     ok = False
@@ -320,40 +405,19 @@ def toggle_colorimetry_enabled(app, menuitem=None):
                             ),
                         )
             except Exception as e:
-                print("colorimetry toggle custom:", e, file=sys.stderr)
+                print("colorimetry apply custom:", e, file=sys.stderr)
                 ok = False
             try: app._rebuild_video_color_filter(restore_playback=False)
             except Exception: pass
         else:
             ok = bool(app._rebuild_video_color_filter(restore_playback=True))
     except Exception as e:
-        print("colorimetry toggle:", e, file=sys.stderr)
+        print("colorimetry apply:", e, file=sys.stderr)
         ok = False
-    if not ok and want:
-        app.colorimetry_enabled = False
-        try:
-            if menuitem is not None and hasattr(menuitem, "set_active"):
-                menuitem.handler_block_by_func(app.toggle_colorimetry_enabled)
-                menuitem.set_active(False)
-                menuitem.handler_unblock_by_func(app.toggle_colorimetry_enabled)
-        except Exception:
-            try:
-                if menuitem is not None:
-                    menuitem.set_active(False)
-            except Exception: pass
-        try: app._rebuild_video_color_filter(restore_playback=True)
-        except Exception: pass
-        app.status_label.set_text(
-            app.tr("Colorimétrie")
-            + " — "
-            + app.tr("échec, désactivée")
-        )
-    else:
-        app.status_label.set_text(
-            app.tr("Colorimétrie activée")
-            if app.colorimetry_enabled
-            else app.tr("Colorimétrie désactivée")
-        )
+    return ok
+
+
+def _finish_colorimetry_change(app):
     try: app._update_colorimetry_menu_sensitivity()
     except Exception: pass
     try: app.save_state()
@@ -363,3 +427,87 @@ def toggle_colorimetry_enabled(app, menuitem=None):
         if win is not None:
             try: win.destroy()
             except Exception: pass
+
+
+def enforce_hdr_over_colorimetry(app):
+    """La case HDR vient d'être cochée : la colorimétrie est décochée et son
+    filtre retiré (exclusion mutuelle, sans rappeler toggle_colorimetry_enabled
+    donc sans boucle)."""
+    if not bool(getattr(app, "colorimetry_enabled", False)):
+        return
+    app.colorimetry_enabled = False
+    _set_check_quiet(app, getattr(app, "colorimetry_check_item", None), False)
+    _apply_colorimetry_state(app)
+    try:
+        app.status_label.set_text(
+            app.tr("Tone mapping HDR activé") + " — " + app.tr("colorimétrie désactivée")
+        )
+    except Exception:
+        pass
+    _finish_colorimetry_change(app)
+
+
+def disable_colorimetry_after_failure(app):
+    """Le pipeline a échoué avec la colorimétrie : on la désactive (l'appelant
+    relance ensuite la lecture sans filtre)."""
+    app.colorimetry_enabled = False
+    _set_check_quiet(app, getattr(app, "colorimetry_check_item", None), False)
+    try:
+        app.status_label.set_text(
+            app.tr("Colorimétrie") + " — " + app.tr("échec, désactivée")
+        )
+    except Exception:
+        pass
+    _finish_colorimetry_change(app)
+
+
+def toggle_colorimetry_enabled(app, menuitem=None):
+    if getattr(app, "_hdr_color_busy", False):
+        return  # changement programmatique de case : ignorer
+    if menuitem is not None and hasattr(menuitem, "get_active"):
+        want = bool(menuitem.get_active())
+    else:
+        want = not bool(getattr(app, "colorimetry_enabled", False))
+    item = menuitem if menuitem is not None else getattr(app, "colorimetry_check_item", None)
+    swapped_hdr = False
+    if want:
+        if _video_is_4k(app):
+            # 4K : colorimétrie impossible (coût trop élevé).
+            _set_check_quiet(app, item, False)
+            try:
+                app.status_label.set_text(
+                    app.tr("Colorimétrie") + " — " + app.tr("indisponible en 4K")
+                )
+            except Exception:
+                pass
+            try: app._update_colorimetry_menu_sensitivity()
+            except Exception: pass
+            return
+        if _hdr_option_on(app):
+            # Exclusion mutuelle : cocher la colorimétrie décoche le HDR.
+            _set_hdr_option(app, False)
+            swapped_hdr = True
+    app.colorimetry_enabled = want
+    ok = _apply_colorimetry_state(app)
+    if not ok and want:
+        app.colorimetry_enabled = False
+        _set_check_quiet(app, item, False)
+        if swapped_hdr:
+            _set_hdr_option(app, True)
+        try: app._rebuild_video_color_filter(restore_playback=True)
+        except Exception: pass
+        app.status_label.set_text(
+            app.tr("Colorimétrie")
+            + " — "
+            + app.tr("échec, désactivée")
+        )
+    else:
+        msg = (
+            app.tr("Colorimétrie activée")
+            if app.colorimetry_enabled
+            else app.tr("Colorimétrie désactivée")
+        )
+        if swapped_hdr:
+            msg += " — " + app.tr("tone mapping HDR désactivé")
+        app.status_label.set_text(msg)
+    _finish_colorimetry_change(app)

@@ -8,6 +8,8 @@ Chaque fonction reçoit l'instance de Myostoox en premier argument (`app`).
 import os
 import sys
 import time
+import signal
+import shutil
 import subprocess
 import threading
 
@@ -25,9 +27,49 @@ except Exception:
     dbus = None
 
 
+# Globales du module principal, injectées par bind(globals()).
+APP_NAME = "Myostoox"
+DEBUG_MYOSTOOX = False
+
+_MAIN_NAMES = (
+    "APP_NAME",
+    "DEBUG_MYOSTOOX",
+)
+
+
 def bind(ns):
-    """Pas de globales requises pour l'instant."""
-    return []
+    g = globals()
+    missing = []
+    for name in _MAIN_NAMES:
+        if name in ns:
+            g[name] = ns[name]
+        else:
+            missing.append(name)
+    return missing
+
+
+# Services D-Bus d'inhibition de veille, essayés dans l'ordre :
+# (genre, nom du service, chemin d'objet, interface).
+#   "gnome" : Inhibit(app_id, xid, raison, flags) -> cookie ; Uninhibit(cookie)
+#             (GNOME, MATE, Cinnamon ; flag 8 = inhiber la mise en veille)
+#   "fdo"   : Inhibit(app, raison) -> cookie ; UnInhibit(cookie)
+#             (freedesktop ScreenSaver : KDE, Xfce…, et PowerManagement)
+# Surchargeable par app._SS_DBUS_CANDIDATES si le module principal en définit une.
+_SS_DBUS_CANDIDATES = (
+    ("gnome", "org.gnome.SessionManager",
+     "/org/gnome/SessionManager", "org.gnome.SessionManager"),
+    ("gnome", "org.mate.SessionManager",
+     "/org/mate/SessionManager", "org.mate.SessionManager"),
+    ("gnome", "org.cinnamon.SessionManager",
+     "/org/cinnamon/SessionManager", "org.cinnamon.SessionManager"),
+    ("fdo", "org.freedesktop.ScreenSaver",
+     "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver"),
+    ("fdo", "org.freedesktop.ScreenSaver",
+     "/ScreenSaver", "org.freedesktop.ScreenSaver"),
+    ("fdo", "org.freedesktop.PowerManagement.Inhibit",
+     "/org/freedesktop/PowerManagement/Inhibit",
+     "org.freedesktop.PowerManagement.Inhibit"),
+)
 
 
 def _xdg_screensaver_window_id(app):
@@ -130,9 +172,13 @@ def _ss_worker(app):
 
 
 def _ss_apply_on(app, xid):
-    if app._ss_dbus_inhibit():
-        app._ss_method = "dbus"
-        return
+    try:
+        if app._ss_dbus_inhibit():
+            app._ss_method = "dbus"
+            return
+    except Exception as exc:
+        if DEBUG_MYOSTOOX:
+            print("screensaver dbus:", exc, file=sys.stderr)
     if app._ss_xdg_suspend(xid):
         app._ss_method = "xdg"
         return
@@ -164,7 +210,8 @@ def _ss_dbus_inhibit(app):
         return False
     reason = "Myostoox playback"
     checked = {}
-    for kind, name, path, iface in app._SS_DBUS_CANDIDATES:
+    candidates = getattr(app, "_SS_DBUS_CANDIDATES", None) or _SS_DBUS_CANDIDATES
+    for kind, name, path, iface in candidates:
         try:
             if name not in checked:
                 checked[name] = bool(

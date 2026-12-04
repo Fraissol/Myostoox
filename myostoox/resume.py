@@ -7,6 +7,7 @@ Les constantes du module principal sont injectées par bind(globals()).
 
 import os
 import sys
+import shutil
 import json
 import time
 
@@ -32,6 +33,7 @@ is_special_source = None
 is_stream = None
 is_video_file = None
 atomic_write_json = None
+format_time = None
 
 _MAIN_NAMES = (
     "RESUME_FILE",
@@ -44,6 +46,7 @@ _MAIN_NAMES = (
     "is_stream",
     "is_video_file",
     "atomic_write_json",
+    "format_time",
 )
 
 
@@ -188,6 +191,14 @@ def _resume_save_current(app, force=False):
         }
         try:
             snap = app._resume_track_snapshot()
+            # Tant que la restauration des pistes n'est pas terminée, l'état
+            # courant (audio -1, sous-titres coupés) n'est PAS fiable : le
+            # sauvegarder écraserait la sélection de l'utilisateur par les
+            # valeurs par défaut. L'état à restaurer fait alors foi.
+            pend = getattr(app, "_resume_pending_tracks", None)
+            guard = float(getattr(app, "_resume_track_guard_until", 0) or 0)
+            if isinstance(pend, dict) and time.monotonic() < guard:
+                snap = dict(pend)
             if isinstance(snap, dict):
                 rec.update(snap)
         except Exception:
@@ -214,7 +225,11 @@ def _resume_schedule_seek(app, pos):
 
 
 def _resume_try_seek(app):
-    """Seek KEY_UNIT unique, sans triple PLAYING ni FLUSH agressif en plein preroll."""
+    """Seek KEY_UNIT de reprise, sans triple PLAYING ni FLUSH agressif en plein preroll.
+
+    Attend que le pipeline ait fini son preroll (démarrage à froid d'un 4K HDR :
+    plusieurs secondes), et réessaie si le seek échoue, au lieu d'abandonner en
+    silence (la lecture repartait alors du début)."""
     pos = getattr(app, "_resume_pending_pos", None)
     if pos is None:
         return False
@@ -230,14 +245,22 @@ def _resume_try_seek(app):
     if pipe is None:
         app._resume_pending_pos = None
         return False
+    # ~10 s de patience (timer de 350 ms) au lieu de RESUME_SEEK_MAX_TRIES * 0,35 s
+    limit = max(int(RESUME_SEEK_MAX_TRIES or 10), 30)
+    tries = int(getattr(app, "_resume_seek_tries", 0) or 0)
     try:
         ok, state, pending = pipe.get_state(int(200 * Gst.MSECOND))
     except Exception:
         ok, state, pending = Gst.StateChangeReturn.FAILURE, Gst.State.NULL, Gst.State.VOID_PENDING
-    ready = state in (Gst.State.PAUSED, Gst.State.PLAYING)
+    settled = ok in (Gst.StateChangeReturn.SUCCESS, Gst.StateChangeReturn.NO_PREROLL)
+    # Preroll terminé de préférence ; sur les dernières tentatives, on seek dès
+    # que l'état est PAUSED/PLAYING (comportement d'origine) plutôt que d'abandonner.
+    ready = state in (Gst.State.PAUSED, Gst.State.PLAYING) and (
+        settled or tries >= limit - 3
+    )
     if not ready:
-        app._resume_seek_tries = int(getattr(app, "_resume_seek_tries", 0) or 0) + 1
-        if app._resume_seek_tries < RESUME_SEEK_MAX_TRIES:
+        app._resume_seek_tries = tries + 1
+        if app._resume_seek_tries < limit:
             return True
         app._resume_pending_pos = None
         return False
@@ -277,21 +300,30 @@ def _resume_try_seek(app):
     except Exception as e:
         print("resume seek:", e, file=sys.stderr)
         success = False
-    if success:
+    if not success:
+        # Seek refusé (pas encore seekable, flush en cours…) : on réessaie.
+        app._resume_seek_tries = tries + 1
+        if app._resume_seek_tries < limit:
+            return True
+        print("resume: position non restaurée après %d essais" % limit,
+              file=sys.stderr)
+        app._resume_pending_pos = None
+        app._resume_seek_tries = 0
+        return False
+    try:
+        app._last_known_position = target
+        app._playlist_countdown_tick()
+        app._updating_position_scale = True
         try:
-            app._last_known_position = target
-            app._playlist_countdown_tick()
-            app._updating_position_scale = True
-            try:
-                app.position_scale.set_value(target)
-            finally:
-                app._updating_position_scale = False
-            if app.current_duration > 0:
-                app.time_label.set_text(
-                    format_time(target) + " • " + format_time(app.current_duration)
-                )
-        except Exception:
-            pass
+            app.position_scale.set_value(target)
+        finally:
+            app._updating_position_scale = False
+        if app.current_duration > 0:
+            app.time_label.set_text(
+                format_time(target) + " • " + format_time(app.current_duration)
+            )
+    except Exception:
+        pass
     app._resume_pending_pos = None
     app._resume_seek_tries = 0
     return False
@@ -394,9 +426,23 @@ def _resume_store_pending_tracks(app, rec):
         pass
 
 
+def _tracks_retry(app):
+    """Compte un essai ; True = réessayer. Au bout de ~14 s on abandonne
+    proprement (état « pending » et garde levés, sinon la sauvegarde resterait
+    figée sur l'ancien état)."""
+    app._resume_track_tries = int(getattr(app, "_resume_track_tries", 0) or 0) + 1
+    if app._resume_track_tries < max(int(RESUME_SEEK_MAX_TRIES or 10), 20):
+        return True
+    app._resume_pending_tracks = None
+    app._resume_track_guard_until = 0.0
+    return False
+
+
 def _resume_schedule_tracks(app):
     try:
         app._resume_track_tries = 0
+        # Pendant ce délai l'état courant n'est pas fiable (voir _resume_save_current).
+        app._resume_track_guard_until = time.monotonic() + 20.0
         GLib.timeout_add(700, app._resume_try_apply_tracks)
     except Exception as e:
         print("resume tracks schedule:", e, file=sys.stderr)
@@ -418,8 +464,7 @@ def _resume_try_apply_tracks(app):
     except Exception:
         ready = False
     if not ready:
-        app._resume_track_tries = int(getattr(app, "_resume_track_tries", 0) or 0) + 1
-        return app._resume_track_tries < RESUME_SEEK_MAX_TRIES
+        return _tracks_retry(app)
 
     audio = int(prefs.get("audio", -1))
     sub_off = bool(prefs.get("sub_off", True))
@@ -432,8 +477,7 @@ def _resume_try_apply_tracks(app):
             if app._custom_pipeline is not None:
                 pads = getattr(app, "_custom_audio_pads", None) or []
                 if not pads:
-                    app._resume_track_tries = int(getattr(app, "_resume_track_tries", 0) or 0) + 1
-                    return app._resume_track_tries < RESUME_SEEK_MAX_TRIES
+                    return _tracks_retry(app)
                 if audio < len(pads):
             
                     try:
@@ -458,8 +502,7 @@ def _resume_try_apply_tracks(app):
                     except Exception:
                         n = 0
                 if n <= 0:
-                    app._resume_track_tries = int(getattr(app, "_resume_track_tries", 0) or 0) + 1
-                    return app._resume_track_tries < RESUME_SEEK_MAX_TRIES
+                    return _tracks_retry(app)
                 if audio < n:
                     try:
                         app.player.set_property("current-audio", int(audio))
@@ -491,8 +534,7 @@ def _resume_try_apply_tracks(app):
                     sub_kind, sub_index, sub_path
                 )
             if list_idx is None:
-                app._resume_track_tries = int(getattr(app, "_resume_track_tries", 0) or 0) + 1
-                return app._resume_track_tries < RESUME_SEEK_MAX_TRIES
+                return _tracks_retry(app)
             if list_idx >= 0:
                 try:
             
@@ -504,6 +546,7 @@ def _resume_try_apply_tracks(app):
 
     app._resume_pending_tracks = None
     app._resume_track_tries = 0
+    app._resume_track_guard_until = 0.0
     return False
 
 

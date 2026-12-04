@@ -15,8 +15,23 @@ for _ns, _ver in (("Gst", "1.0"), ("GLib", "2.0")):
 from gi.repository import Gst, GLib
 
 
+path_to_uri = None
+
+_MAIN_NAMES = (
+    "path_to_uri",
+)
+
+
 def bind(ns):
-    return []
+    """Reçoit les globales du module principal (appeler avec globals())."""
+    g = globals()
+    missing = []
+    for name in _MAIN_NAMES:
+        if name in ns:
+            g[name] = ns[name]
+        else:
+            missing.append(name)
+    return missing
 
 
 def _is_subtitle_error_source(app, src):

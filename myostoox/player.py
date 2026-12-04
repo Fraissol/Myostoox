@@ -268,9 +268,10 @@ def hdr_tonemap_wanted(app):
     path = getattr(app, "current_path", None)
     if not path:
         return False
-    # La colorimétrie utilisateur (video-filter 8 bits) est incompatible
-    if getattr(app, "colorimetry_enabled", False):
-        return False
+    # HDR et colorimétrie (video-filter 8 bits) s'excluent, mais le sens est
+    # unique : l'état HDR du fichier décide seul, et c'est la colorimétrie qui
+    # s'efface (voir colorimetry._hdr_owns_video). Ne JAMAIS relire
+    # colorimetry_enabled ici : cela créerait une boucle d'états.
     # Échec précédent sur ce fichier → on reste sur l'ancien comportement
     if path == getattr(app, "_hdr_off_path", None):
         return False
@@ -407,7 +408,40 @@ def _hdr_burn_needed(app):
         return True
     if _sub_active(app):
         return True
+    # Sous-titre en cours de restauration par la reprise de lecture : il sera
+    # actif dans <1 s ; construire le sink en mode burn dès maintenant évite une
+    # relance de la lecture juste après la reprise.
+    pend = getattr(app, "_resume_pending_tracks", None)
+    if isinstance(pend, dict) and not pend.get("sub_off", True):
+        return True
     return bool(path) and getattr(app, "_sub_burn_sticky", None) == path
+
+
+# Formats vidéo bruts « classiques » (sans DMA_DRM). Dans les logs de panne, le
+# glupload du chemin HDR passait de la séquence d'uploaders habituelle
+# (… UploadMeta, Raw Data) à une séquence « Raw Data DRM, … UploadMeta » juste avant
+# « Failed to upload buffer » : son entrée basculait vers un format de type DRM.
+# On interdit cette variante sur les deux capsfilters mémoire système du burn.
+# MYOSTOOX_RAW_FORMAT_GUARD=0 la désactive.
+_SYSMEM_RAW_FORMATS = (
+    "I420", "YV12", "YUY2", "UYVY", "AYUV", "VUYA", "RGBx", "BGRx", "xRGB",
+    "xBGR", "RGBA", "BGRA", "ARGB", "ABGR", "RGB", "BGR", "Y41B", "Y42B",
+    "YVYU", "Y444", "v210", "v216", "Y210", "Y410", "NV12", "NV21", "NV16",
+    "NV24", "NV61", "P010_10LE", "P010_10BE", "P012_LE", "P012_BE", "P016_LE",
+    "P016_BE", "I420_10LE", "I420_10BE", "I420_12LE", "I420_12BE", "I422_10LE",
+    "I422_10BE", "I422_12LE", "I422_12BE", "Y444_10LE", "Y444_10BE",
+    "Y444_12LE", "Y444_12BE", "Y444_16LE", "Y444_16BE", "A420", "GRAY8",
+    "GRAY16_LE", "GRAY16_BE", "GBR", "GBRA", "VYUY", "IYU1", "IYU2", "v308",
+    "Y212_LE", "Y212_BE", "Y412_LE", "Y412_BE", "RGB10A2_LE", "BGR10A2_LE",
+)
+
+
+def _sysmem_raw_caps_string():
+    if os.environ.get("MYOSTOOX_RAW_FORMAT_GUARD", "0").strip().lower() in (
+        "0", "off", "false", "no"
+    ):
+        return "video/x-raw"
+    return "video/x-raw, format=(string){ %s }" % ", ".join(_SYSMEM_RAW_FORMATS)
 
 
 def _make_burn_capsfilter():
@@ -418,14 +452,14 @@ def _make_burn_capsfilter():
         cf = Gst.ElementFactory.make("capsfilter", "hdr-sub-burn")
         if cf is None:
             return None
-        cf.set_property("caps", Gst.Caps.from_string("video/x-raw"))
+        cf.set_property("caps", Gst.Caps.from_string(_sysmem_raw_caps_string()))
         return cf
     except Exception as e:
         print("sub burn capsfilter:", e, file=sys.stderr)
         return None
 
 
-def _debug_dump_video_caps(app):
+def _debug_dump_video_caps(app, limit=170):
     """DEBUG : caps négociées (format / type de mémoire) des éléments clés."""
     try:
         pipe = app._active_pipeline()
@@ -437,29 +471,48 @@ def _debug_dump_video_caps(app):
         "vah265dec", "vah264dec", "avdec_h265", "avdec_h264", "vapostproc",
         "videoconvert", "videoconvertscale", "videoscale", "textoverlay",
         "assrender", "glupload", "glcolorconvert", "glshader", "glimagesink",
+        "capsfilter",
     }
     print("[SUB-HDR] --- caps négociées ---", file=sys.stderr)
-    try:
-        for el in pipe.iterate_recurse():
+    def _dump_one(el):
+        try:
+            fac = el.get_factory()
+            fname = fac.get_name() if fac is not None else ""
+        except Exception:
+            return
+        if fname not in keep:
+            return
+        try:
+            _nm = el.get_name() or ""
+        except Exception:
+            _nm = ""
+        if fname == "capsfilter" and not (
+            "burn" in _nm or _nm.startswith(("hdr-", "video-", "mkv-v", "mkv-sub"))
+        ):
+            return  # capsfilters audio : sans intérêt ici
+        for pad in el.pads:
             try:
-                fac = el.get_factory()
-                fname = fac.get_name() if fac is not None else ""
+                caps = pad.get_current_caps()
+                if caps is None:
+                    continue
+                print(
+                    "[SUB-HDR] %s.%s: %s"
+                    % (el.get_name(), pad.get_name(), caps.to_string()[:limit]),
+                    file=sys.stderr,
+                )
             except Exception:
-                continue
-            if fname not in keep:
-                continue
-            for pad in el.pads:
-                try:
-                    caps = pad.get_current_caps()
-                    if caps is None:
-                        continue
-                    print(
-                        "[SUB-HDR] %s.%s: %s"
-                        % (el.get_name(), pad.get_name(), caps.to_string()[:170]),
-                        file=sys.stderr,
-                    )
-                except Exception:
-                    pass
+                pass
+
+    try:
+        it = pipe.iterate_recurse()
+        for _ in range(4000):  # garde-fou
+            res, el = it.next()
+            if res == Gst.IteratorResult.OK:
+                _dump_one(el)
+            elif res == Gst.IteratorResult.RESYNC:
+                it.resync()
+            else:
+                break
     except Exception as e:
         print("[SUB-HDR] dump caps:", repr(e), file=sys.stderr)
 
@@ -481,10 +534,10 @@ def _install_sub_restart_watch(app):
         try:
             if (
                 not getattr(app, "_hdr_tonemap_active", False)
-                or getattr(app, "_custom_pipeline", None) is not None
                 or not getattr(app, "is_playing", False)
             ):
                 return True
+            custom = getattr(app, "_custom_pipeline", None) is not None
             path = getattr(app, "current_path", None)
             if not path:
                 return True
@@ -497,7 +550,7 @@ def _install_sub_restart_watch(app):
                 app._sub_burn_sticky = path  # le burn reste voulu pour ce fichier
             need = _hdr_burn_needed(app)
             built = bool(getattr(app, "_sink_burn_built", False))
-            if need and not built and st["tries"] < 1:
+            if need and not built and st["tries"] < 1 and not custom:
                 st["tries"] += 1
                 st["t0"] = now_t
                 st["dumped"] = False
@@ -528,50 +581,6 @@ def _install_sub_restart_watch(app):
         return True
 
     app._sub_restart_timer = GLib.timeout_add(250, _tick)
-
-
-def _install_overlay_meta_probe(element):
-    """Debug (MYOSTOOX_DEBUG) : compte les buffers qui arrivent au shader avec
-    une GstVideoOverlayCompositionMeta. 0 = sous-titres bien brûlés en amont."""
-    if Gst is None or element is None or not DEBUG_MYOSTOOX:
-        return
-    try:
-        gi.require_version("GstVideo", "1.0")
-        from gi.repository import GstVideo as _GV
-        pad = element.get_static_pad("sink")
-        if pad is None:
-            return
-        st = {"n": 0, "meta": 0}
-
-        fn = getattr(_GV, "buffer_get_video_overlay_composition_meta", None)
-        if fn is None:
-            print("[SUB-HDR] sonde méta indisponible (API GstVideo absente)",
-                  file=sys.stderr)
-            return
-
-        def _probe(_pad, info):
-            try:
-                buf = info.get_buffer()
-                st["n"] += 1
-                has = fn(buf) is not None
-                if has:
-                    st["meta"] += 1
-                if st["n"] in (1, 150) or (has and st["meta"] == 1):
-                    print(
-                        "[SUB-HDR] shader sink: %d buffers, %d avec "
-                        "OverlayCompositionMeta (0 = sous-titres brûlés OK)"
-                        % (st["n"], st["meta"]),
-                        file=sys.stderr,
-                    )
-            except Exception as e:
-                if not st.get("err"):
-                    st["err"] = True
-                    print("[SUB-HDR] sonde méta:", repr(e), file=sys.stderr)
-            return Gst.PadProbeReturn.OK
-
-        pad.add_probe(Gst.PadProbeType.BUFFER, _probe)
-    except Exception as e:
-        print("overlay meta probe:", e, file=sys.stderr)
 
 
 def create_playbin(name="playbin"):
@@ -741,7 +750,11 @@ def _configure_playbin_buffers(app, audio_only=False):
                 if getattr(app, "_hdr_flags_applied", False):
                     flags |= (DEINTERLACE | SOFT_COLORBALANCE)
                     app._hdr_flags_applied = False
-                if zero_copy_enabled() and not soft:
+                if getattr(app, "colorimetry_enabled", False):
+                    # video-filter (videobalance/gamma : mémoire système 8 bits) :
+                    # playsink doit pouvoir convertir avant lui.
+                    flags &= ~NATIVE_VIDEO
+                elif zero_copy_enabled() and not soft:
                     sink = getattr(app, "video_sink", None) or getattr(
                         app, "_video_sink_overlay", None
                     )
@@ -943,6 +956,105 @@ def _should_downscale_for_display(app, half_res_flag=True):
     return True  # dimensions inconnues ou vidéo haute
 
 
+def _install_stall_watch(app):
+    """Détecte une lecture vidéo FIGÉE (image noire ou figée, sans erreur GStreamer).
+
+    Un blocage silencieux ne passe par aucun gestionnaire d'erreur : rien
+    n'apparaissait dans le log. Toutes les secondes (thread principal), si la
+    position du pipeline n'avance plus depuis 8 s alors que l'application se
+    croit en lecture, on affiche un diagnostic (état du pipeline, seek ou flush
+    en cours). Relance automatique SEULEMENT si MYOSTOOX_STALL_RECOVER=1 : en cas
+    de véritable blocage d'un thread de streaming, un set_state(NULL) peut lui-même
+    attendre ; on ne l'impose donc pas par défaut.
+    MYOSTOOX_STALL_WATCH=0 désactive la détection."""
+    import time as _time
+    if GLib is None or Gst is None or getattr(app, "_stall_timer", None):
+        return
+    if os.environ.get("MYOSTOOX_STALL_WATCH", "1").strip().lower() in ("0", "off", "false", "no"):
+        return
+    recover = os.environ.get("MYOSTOOX_STALL_RECOVER", "").strip().lower() in ("1", "on", "true", "yes")
+    st = {"key": None, "pos": None, "t": 0.0, "reported": False, "recoveries": []}
+
+    def _tick():
+        try:
+            path = getattr(app, "current_path", None)
+            if (
+                not path
+                or not getattr(app, "is_playing", False)
+                or getattr(app, "is_paused", False)
+                or not getattr(app, "current_is_video", False)
+                or getattr(app, "_app_closing", False)
+                or ("://" in path and not path.startswith("file://"))
+            ):
+                st["key"] = None
+                return True
+            pipe = app._active_pipeline()
+            if pipe is None:
+                st["key"] = None
+                return True
+            gen = getattr(app, "_playback_generation", None)
+            busy = (
+                bool(getattr(app, "_seek_in_progress", False))
+                or getattr(app, "_seek_pending_target", None) is not None
+                or bool(getattr(app, "user_seeking", False))
+                or getattr(app, "_sub_flush_busy_gen", -1) == gen
+            )
+            ok, pos = pipe.query_position(Gst.Format.TIME)
+            pos = int(pos) if (ok and pos is not None and pos >= 0) else None
+            now = _time.monotonic()
+            key = (path, gen)
+            dur = float(getattr(app, "current_duration", 0) or 0)
+            if (
+                busy
+                or key != st["key"]
+                or pos is None
+                or st["pos"] is None
+                or abs(pos - st["pos"]) > 200 * Gst.MSECOND
+                or (dur > 0 and pos / float(Gst.SECOND) >= dur - 2.0)
+            ):
+                st.update(key=key, pos=pos, t=now, reported=False)
+                return True
+            if now - st["t"] < 8.0 or st["reported"]:
+                return True
+            st["reported"] = True
+            try:
+                r, s_, pnd = pipe.get_state(0)
+                state_txt = "%s→%s (%s)" % (s_.value_nick, pnd.value_nick, r.value_nick)
+            except Exception:
+                state_txt = "?"
+            print(
+                "[STALL] lecture figée depuis %.0f s : position %.1f s, état %s, "
+                "seek_en_cours=%s, flush_en_cours=%s"
+                % (
+                    now - st["t"], pos / float(Gst.SECOND), state_txt,
+                    bool(getattr(app, "_seek_in_progress", False)),
+                    getattr(app, "_sub_flush_busy_gen", -1) == gen,
+                ),
+                file=sys.stderr,
+            )
+            if recover:
+                st["recoveries"] = [t for t in st["recoveries"] if now - t < 120.0]
+                fn = getattr(app, "_replay_keeping_state", None)
+                if fn is not None and len(st["recoveries"]) < 2:
+                    st["recoveries"].append(now)
+                    print("Myostoox: relance de la lecture figée (%d/2 sur 2 min)"
+                          % len(st["recoveries"]), file=sys.stderr)
+
+                    def _go(p=path):
+                        if getattr(app, "current_path", None) == p:
+                            try:
+                                fn(p)
+                            except Exception as e:
+                                print("stall recover:", e, file=sys.stderr)
+                        return False
+                    GLib.idle_add(_go)
+        except Exception:
+            pass
+        return True
+
+    app._stall_timer = GLib.timeout_add(1000, _tick)
+
+
 def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
     """queue [! videoscale ! caps] [! glupload ! glcolorconvert ! glshader] ! sink.
 
@@ -953,6 +1065,8 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
     """
     if sink is None or Gst is None:
         return sink
+
+    _install_stall_watch(app)  # une seule fois par application
 
     try:
         app._video_sink_has_scale = False
@@ -1026,13 +1140,18 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
         if hdr_chain:
             chain.extend(hdr_chain)
             _install_sub_restart_watch(app)
-            _install_overlay_meta_probe(hdr_chain[-1])
             try:
                 app._video_sink_has_tonemap = True
                 app._hdr_tonemap_active = True
                 if DEBUG_MYOSTOOX:
+                    extras = []
+                    if need_scale:
+                        extras.append("downscale <=1920")
+                    if burn_requested:
+                        extras.append("sous-titres brûlés")
                     print(
-                        "Myostoox: tone mapping HDR10 actif (après downscale)",
+                        "Myostoox: tone mapping HDR10 actif"
+                        + (" (" + ", ".join(extras) + ")" if extras else " (sans downscale)"),
                         file=sys.stderr,
                     )
             except Exception:
@@ -1114,7 +1233,7 @@ def _link_overlay_to_sink(app, pipe, overlay, sink):
     if cf is None:
         return direct()
     try:
-        cf.set_property("caps", Gst.Caps.from_string("video/x-raw"))
+        cf.set_property("caps", Gst.Caps.from_string(_sysmem_raw_caps_string()))
     except Exception:
         return direct()
     try:
