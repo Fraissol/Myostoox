@@ -8,6 +8,7 @@ Les helpers du module principal sont injectés par bind(globals()).
 
 import os
 import sys
+import subprocess
 
 import gi
 for _ns, _ver in (("Gtk", "3.0"), ("Gst", "1.0")):

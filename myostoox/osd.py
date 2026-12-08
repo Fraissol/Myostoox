@@ -1038,12 +1038,36 @@ def _on_fs_controls_motion(app, *args):
     return False
 
 
-def _sync_fs_transport_ui(app):
+def _sync_fs_transport_ui(app, force=False):
     if not app._fs_osd_nav_allowed():
         return
     seeking = bool(getattr(app, "user_seeking", False))
-    if not getattr(app, "_fs_controls_visible", False) and not seeking:
+    if (
+        not force
+        and not getattr(app, "_fs_controls_visible", False)
+        and not seeking
+    ):
         return
+    # En pause, la position n'est plus poussée par update_position.
+    # On interroge le pipeline une fois pour que le timer OSD soit juste.
+    if bool(getattr(app, "is_paused", False)) and not seeking:
+        try:
+            pipe = app._active_pipeline()
+            ok, pos = pipe.query_position(Gst.Format.TIME)
+            if ok and pos >= 0:
+                secs = pos / Gst.SECOND
+                app._last_known_position = secs
+                tl = getattr(app, "time_label", None)
+                if tl is not None and not getattr(app, "user_seeking", False):
+                    dur = float(getattr(app, "current_duration", 0) or 0)
+                    if dur > 0:
+                        tl.set_text(
+                            f"{format_time(secs)} • {format_time(dur)}"
+                        )
+                    else:
+                        tl.set_text(format_time(secs))
+        except Exception:
+            pass
     try:
         btn = getattr(app, "fs_play_btn", None)
         if btn is not None:
@@ -1508,7 +1532,7 @@ def _show_fs_controls(app):
     if app._video_area_root_rect() is None:
         return
     try:
-        app._sync_fs_transport_ui()
+        app._sync_fs_transport_ui(force=True)
         app._fs_sync_volume_ui()
         app._fs_update_video_buttons()
         app._fs_popup_geom = None

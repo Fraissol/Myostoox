@@ -6,6 +6,7 @@ Chaque fonction reçoit l'instance de Myostoox en premier argument (`app`).
 
 import os
 import sys
+import time
 
 import gi
 for _ns, _ver in (("Gtk", "3.0"),):
