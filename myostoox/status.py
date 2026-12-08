@@ -7,6 +7,7 @@ Les helpers du module principal sont injectés par bind(globals()).
 
 import os
 import sys
+import time
 
 import gi
 for _ns, _ver in (("Gst", "1.0"),):
@@ -131,11 +132,41 @@ def update_information(app, filename):
 def update_position(app):
     if getattr(app, "_app_closing", False): return False
     if not app.is_playing: return True
-    if app.is_paused and not (
+    paused_display_only = bool(app.is_paused) and not (
         getattr(app, "lyrics_mode", False)
         and getattr(app, "lyrics_data", None)
         and app.lyrics_data.get("timed")
-    ):
+    )
+    if paused_display_only:
+        # Ne rien faire de coûteux, mais garder le timer (fenêtre + OSD) juste.
+        try:
+            if getattr(app, "_seek_pending_target", None) is not None:
+                return True
+            if getattr(app, "user_seeking", False):
+                return True
+            ok, position = app._active_pipeline().query_position(Gst.Format.TIME)
+            if ok and position >= 0:
+                position_seconds = position / Gst.SECOND
+                app._last_known_position = position_seconds
+                display_position = position_seconds
+                if app.current_duration > 0:
+                    value = min(max(0.0, display_position), app.current_duration)
+                    app._updating_position_scale = True
+                    try:
+                        app.position_scale.set_value(value)
+                    finally:
+                        app._updating_position_scale = False
+                    app.time_label.set_text(
+                        f"{format_time(display_position)} • {format_time(app.current_duration)}"
+                    )
+                else:
+                    app.time_label.set_text(format_time(display_position))
+            try:
+                app._sync_fs_transport_ui()
+            except Exception:
+                pass
+        except Exception:
+            pass
         return True
     if getattr(app, "_seek_pending_target", None) is not None:
         return True
