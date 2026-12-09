@@ -28,9 +28,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("Gdk", "3.0")):
 from gi.repository import Gtk, Gdk, GLib, Pango
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 PLAYLIST_FILE = None
 PLAYLIST_COUNTDOWN_ENABLED = None
 PLAYLIST_COUNTDOWN_PREFIX = None
@@ -79,10 +76,7 @@ def bind(ns):
     return missing
 
 
-# ----------------------------------------------------------------------
 # Colonnes, rendu des cellules, compte à rebours
-# ----------------------------------------------------------------------
-
 def create_columns(app):
     definitions = [
         (app.tr("Titre"), app.COL_TITLE, 330),
@@ -224,10 +218,7 @@ def _playlist_countdown_tick(app):
     app._pl_countdown_key = key
     app._refresh_playlist_current_style()
 
-# ----------------------------------------------------------------------
 # Filtre et recherche
-# ----------------------------------------------------------------------
-
 def playlist_filter_func(app, model, iterator, data):
     if not app.search_text: return True
     title = (model[iterator][app.COL_TITLE] or "").lower()
@@ -277,10 +268,7 @@ def focus_search_entry(app):
     except Exception as exc:
         print("focus_search:", exc, file=sys.stderr)
 
-# ----------------------------------------------------------------------
 # Tri
-# ----------------------------------------------------------------------
-
 def compare_text_values(app, value1, value2):
     value1 = app.normalize_sort_text(value1)
     value2 = app.normalize_sort_text(value2)
@@ -337,10 +325,7 @@ def on_column_clicked(app, column):
     column.set_sort_order(order)
     app.playlist_filter.refilter()
 
-# ----------------------------------------------------------------------
 # Glisser-déposer et réorganisation
-# ----------------------------------------------------------------------
-
 def setup_drag_and_drop(app):
     targets = [Gtk.TargetEntry.new("text/uri-list", 0, 0)]
     app.drag_dest_set(Gtk.DestDefaults.ALL, targets, Gdk.DragAction.COPY)
@@ -576,10 +561,7 @@ def _playlist_move_indices(app, src_indices, dest_idx):
         print("Playlist move:", e, file=sys.stderr)
     return False
 
-# ----------------------------------------------------------------------
 # Persistance de la playlist
-# ----------------------------------------------------------------------
-
 def save_playlist(app):
     if getattr(app, "bouquet_active", False): return
     try:
@@ -690,10 +672,7 @@ def _playlist_views_detach_clear_reattach(app, clear_cache=True):
             sc.get_hadjustment().set_value(0)
     except Exception: pass
 
-# ----------------------------------------------------------------------
 # Ajout de médias
-# ----------------------------------------------------------------------
-
 def _ingest_media_paths(app, paths):
     try:
         app._clear_playlist_search()
@@ -820,10 +799,7 @@ def get_paths(app):
         iterator = app.playlist.iter_next(iterator)
     return paths
 
-# ----------------------------------------------------------------------
 # Sélection, activation, défilement
-# ----------------------------------------------------------------------
-
 def selection_changed(app, selection):
     model, paths = selection.get_selected_rows()
     if not paths:
@@ -1024,10 +1000,7 @@ def _update_playlist_duration(app, filename, duration):
             iterator = app.playlist.iter_next(iterator)
     except Exception: pass
 
-# ----------------------------------------------------------------------
 # Suppression
-# ----------------------------------------------------------------------
-
 def on_tree_button_press(app, tree, event):
     if event.button == 1: return app._playlist_left_button_press(tree, event)
     if event.button != 3: return False
@@ -1157,10 +1130,7 @@ def clear_playlist(app):
     try: GLib.idle_add(lambda: (trim_memory(force=True, full=True), False)[1])
     except Exception: pass
 
-# ----------------------------------------------------------------------
 # Playlist du nano-lecteur
-# ----------------------------------------------------------------------
-
 def _build_nano_playlist_panel(app, main):
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
     try:
@@ -1263,10 +1233,7 @@ def _hide_nano_playlist_panel(app):
     try: box.set_size_request(-1, 0)
     except Exception: pass
 
-# ----------------------------------------------------------------------
 # Import / export
-# ----------------------------------------------------------------------
-
 def import_playlist_file(app, *args):
     dialog = Gtk.FileChooserDialog(
         title=app.tr("Importer une playlist…"),
@@ -1431,10 +1398,7 @@ def _write_pls(app, path, paths):
             f.write("Title%d=%s\n" % (i, title.replace("\n", " ")))
         f.write("Version=2\n")
 
-# ----------------------------------------------------------------------
 # File « Lire ensuite »
-# ----------------------------------------------------------------------
-
 def play_next_add(app, path):
     if not path or not isinstance(path, str): return
     q = getattr(app, "play_next_queue", None)

@@ -17,9 +17,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("GdkPixbuf", "2.0"), ("Gio", "2.0")):
 from gi.repository import Gtk, GdkPixbuf, Gio, GLib
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 trim_memory = None
 
 _MAIN_NAMES = (

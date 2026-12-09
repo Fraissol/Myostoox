@@ -31,9 +31,6 @@ for _ns, _ver in (
 from gi.repository import Gtk, Gdk, Gst, GdkPixbuf, GLib
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 DEBUG_MYOSTOOX = None
 SPECTRUM_AGC_ATTACK = None
 SPECTRUM_AGC_CEILING_MIN_DB = None
@@ -110,10 +107,7 @@ def bind(ns):
     return missing
 
 
-# ----------------------------------------------------------------------
 # Analyse des données du spectre (messages GStreamer)
-# ----------------------------------------------------------------------
-
 def _extract_magnitudes(app, structure):
     method = getattr(app, "_spectrum_mag_method", None)
     def _via_list():
@@ -555,10 +549,7 @@ def reset_spectrum(app):
         app._spectrum_epoch = 1
 
 
-# ----------------------------------------------------------------------
 # Animation et dessin
-# ----------------------------------------------------------------------
-
 def update_visualizer(app):
     if getattr(app, "_app_closing", False):
         app._visualizer_timeout_id = 0
@@ -876,10 +867,7 @@ def draw_visualizer(app, widget, cr):
     return False
 
 
-# ----------------------------------------------------------------------
 # Style et activité du spectre
-# ----------------------------------------------------------------------
-
 def _spectrum_style_allowed(app):
     try:
         if getattr(app, "current_is_video", False):
@@ -1013,10 +1001,7 @@ def _ensure_visualizer_timer(app):
             app._visualizer_timeout_id = 0
 
 
-# ----------------------------------------------------------------------
 # Mode spectre pur (fenêtre)
-# ----------------------------------------------------------------------
-
 def _pure_spectrum_media_allowed(app, path=None):
     path = path if path is not None else getattr(app, "current_path", None)
     if not path:

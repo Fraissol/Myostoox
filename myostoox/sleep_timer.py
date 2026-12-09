@@ -9,12 +9,16 @@ import sys
 import time
 
 import gi
-for _ns, _ver in (("Gtk", "3.0"),):
+for _ns, _ver in (("Gtk", "3.0"), ("Gst", "1.0")):
     try:
         gi.require_version(_ns, _ver)
     except Exception:
         pass
-from gi.repository import GLib
+try:
+    from gi.repository import GLib, Gst
+except Exception:
+    from gi.repository import GLib
+    Gst = None
 
 
 def bind(ns):

@@ -9,6 +9,8 @@ import sys
 import time
 import math
 
+DEBUG_MYOSTOOX = bool(os.environ.get("MYOSTOOX_DEBUG", "").strip())
+
 try:
     import gi
     gi.require_version("Gtk", "3.0")

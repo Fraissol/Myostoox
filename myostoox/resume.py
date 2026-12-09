@@ -20,9 +20,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("Gst", "1.0")):
 from gi.repository import GLib, Gst
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 RESUME_FILE = None
 RESUME_MIN_POS_S = None
 RESUME_END_MARGIN_S = None

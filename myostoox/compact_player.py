@@ -29,9 +29,6 @@ except Exception:
     PangoCairo = None
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 APP_NAME = None
 format_time = None
 get_cdda_track_number = None
@@ -64,10 +61,7 @@ def bind(ns):
     return missing
 
 
-# ----------------------------------------------------------------------
 # Mini-lecteur : bannière et titre défilant
-# ----------------------------------------------------------------------
-
 def toggle_mini_player(app, *args):
     if bool(getattr(app, "pure_spectrum_mode", False)):
         try:
@@ -390,10 +384,7 @@ def _update_mini_title(app):
     except Exception: pass
 
 
-# ----------------------------------------------------------------------
 # Nano-lecteur : bannière, playlist, infobulle, habillage
-# ----------------------------------------------------------------------
-
 def toggle_nano_player(app, *args):
     if bool(getattr(app, "pure_spectrum_mode", False)):
         try:
@@ -673,10 +664,7 @@ def _apply_nano_chrome(app, active):
         except Exception: pass
 
 
-# ----------------------------------------------------------------------
 # Géométrie des fenêtres compactes
-# ----------------------------------------------------------------------
-
 def _queue_resize_recursive(app, widget):
     if widget is None: return
     try: widget.queue_resize()
@@ -818,10 +806,7 @@ def _resize_mini_window(app):
     except Exception: pass
 
 
-# ----------------------------------------------------------------------
 # Application des modes compacts
-# ----------------------------------------------------------------------
-
 def _restore_normal_ui_widgets(app):
     for attr in (
         "content_paned",

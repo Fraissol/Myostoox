@@ -17,9 +17,6 @@ for _ns, _ver in (("Gtk", "3.0"),):
 from gi.repository import Gtk, GLib
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 METADATA_CACHE_MAX = None
 load_metadata = None
 

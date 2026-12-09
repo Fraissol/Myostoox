@@ -5,7 +5,10 @@ Chaque fonction reçoit l'instance de Myostoox en premier argument (`app`).
 Les helpers du module principal sont injectés par bind(globals()).
 """
 
+import os
 import sys
+
+GST_ELEMENT_DEBUG = bool(os.environ.get("MYOSTOOX_DEBUG_GST", "").strip())
 
 import gi
 for _ns, _ver in (("Gst", "1.0"), ("GstVideo", "1.0"), ("GLib", "2.0"), ("Gdk", "3.0")):

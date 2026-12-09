@@ -19,9 +19,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("Gst", "1.0")):
 from gi.repository import Gtk, GLib, Gst
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 is_cdda = None
 is_dvd = None
 is_bluray = None

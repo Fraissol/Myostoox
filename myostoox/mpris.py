@@ -24,9 +24,6 @@ except Exception:
 from gi.repository import GLib, Gio
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 APP_NAME = None
 is_audio_file = None
 is_bluray = None
@@ -61,10 +58,7 @@ def bind(ns):
     return missing
 
 
-# ----------------------------------------------------------------------
 # Constantes
-# ----------------------------------------------------------------------
-
 _MPRIS_XML = """
     <node>
       <interface name="org.mpris.MediaPlayer2">
@@ -118,10 +112,7 @@ _MPRIS_XML = """
     """
 
 
-# ----------------------------------------------------------------------
 # Enregistrement sur le bus D-Bus et dispatch des appels
-# ----------------------------------------------------------------------
-
 def _setup_mpris(app):
     def on_bus_acquired(connection, name):
         try:
@@ -298,10 +289,7 @@ def _mpris_set_property(
         return False
 
 
-# ----------------------------------------------------------------------
 # Métadonnées et notifications de changement
-# ----------------------------------------------------------------------
-
 def _mpris_metadata_variant(app):
     meta = {}
     path = app.current_path or ""

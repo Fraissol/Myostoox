@@ -18,9 +18,6 @@ except Exception:
 from gi.repository import GLib
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 is_stream = None
 is_cdda = None
 

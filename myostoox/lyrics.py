@@ -30,9 +30,6 @@ except Exception:
     PangoCairo = None
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 is_pure_audio_file = None
 load_lyrics_for_file = None
 

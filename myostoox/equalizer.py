@@ -26,9 +26,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("Gst", "1.0")):
 from gi.repository import Gtk, GLib, Gst
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 DEFAULT_EQ_PRESETS = None
 EQ_BANDS = None
 EQ_MAX_DB = None
@@ -63,10 +60,7 @@ def bind(ns):
     return missing
 
 
-# ----------------------------------------------------------------------
 # Presets de l'égaliseur
-# ----------------------------------------------------------------------
-
 def load_eq_presets(app):
     app.eq_presets = []
     if not os.path.isfile(EQ_PRESETS_FILE):
@@ -194,10 +188,7 @@ def delete_eq_preset(app, *args):
     app.status_label.set_text(app.tr("Préréglage supprimé"))
 
 
-# ----------------------------------------------------------------------
 # Réglages de l'égaliseur
-# ----------------------------------------------------------------------
-
 def toggle_eq_mute(app, button=None):
     if app.equalizer is None: return
     if not app.eq_muted:
@@ -254,10 +245,7 @@ def reset_equalizer(app, *args):
     app.status_label.set_text(app.tr("Égaliseur réinitialisé"))
 
 
-# ----------------------------------------------------------------------
 # Préampli et balance
-# ----------------------------------------------------------------------
-
 def _preamp_linear_gain(app):
     try:
         db = float(getattr(app, "eq_preamp_db", 0.0) or 0.0)
@@ -293,10 +281,7 @@ def _apply_balance_value(app):
         pass
 
 
-# ----------------------------------------------------------------------
 # Pitch et tempo
-# ----------------------------------------------------------------------
-
 def _snap_pitch_tempo_values(app):
     try:
         if abs(float(app.pitch_value) - 1.0) < 0.001:
@@ -414,10 +399,7 @@ def _update_pitch_menu_sensitivity(app):
     except Exception: pass
 
 
-# ----------------------------------------------------------------------
 # Chaîne audio (filtre, downmix, normalisation)
-# ----------------------------------------------------------------------
-
 def _ensure_downmix_elements(app):
     """Force multi-channel audio to stereo via audioconvert + caps."""
     try:

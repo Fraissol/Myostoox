@@ -19,9 +19,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("Gst", "1.0")):
 from gi.repository import GLib
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 STATE_FILE = None
 WINDOW_PLACEMENTS = None
 EQ_BANDS = None
@@ -325,7 +322,6 @@ def restore_state(app):
         ):
             app._pending_restore_path = last_path
             GLib.idle_add(app._deferred_restore_paused)
-
 
 
 def _load_ui_prefs(app):

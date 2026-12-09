@@ -34,9 +34,6 @@ except Exception:
     GstPbutils = None
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 APP_NAME = None
 DEFAULT_SHORTCUTS = None
 SHORTCUT_LABELS = None
@@ -105,10 +102,7 @@ def bind(ns):
     return missing
 
 
-# ----------------------------------------------------------------------
 # Habillage commun des dialogues
-# ----------------------------------------------------------------------
-
 def _translate_dialog_action_buttons(app, dialog):
     if dialog is None: return
     def _norm(text):
@@ -346,10 +340,7 @@ def _style_app_dialog(app, widget):
     try: header.show_all()
     except Exception: pass
 
-# ----------------------------------------------------------------------
 # Gestion des Radios / TV / Bouquets
-# ----------------------------------------------------------------------
-
 def manage_radios(app, *args):
     dialog = Gtk.Dialog(
         title=app.tr("Gérer les radios"),
@@ -754,10 +745,7 @@ def _bouquet_edit_dialog(app, name="", url=""):
     if response == Gtk.ResponseType.OK and new_name and new_url: return new_name, new_url
     return None, None
 
-# ----------------------------------------------------------------------
 # Fenêtre, reprise de lecture, ajout de médias, enregistrement, flux
-# ----------------------------------------------------------------------
-
 def show_window_placement_dialog(app, *args):
     dialog = Gtk.Dialog(
         title=app.tr("Placement"),
@@ -1112,10 +1100,7 @@ def open_stream_url(app, *args):
     app.play_file(url)
     app.status_label.set_text(app.tr("Flux démarré"))
 
-# ----------------------------------------------------------------------
 # Raccourcis clavier et métadonnées
-# ----------------------------------------------------------------------
-
 def show_keyboard_shortcuts(app, *args):
     dialog = Gtk.Dialog(
         title=app.tr("Raccourcis clavier"),
@@ -1401,10 +1386,7 @@ def show_metadata(app, filename):
             error.destroy()
     dialog.destroy()
 
-# ----------------------------------------------------------------------
 # Audio et vidéo
-# ----------------------------------------------------------------------
-
 def show_sound_settings(app, *args):
     if getattr(app, "sound_settings_window", None) is not None:
         try:
@@ -2005,10 +1987,7 @@ def show_pitch_tempo(app, *args):
     app._style_app_dialog(win)
     win.show_all()
 
-# ----------------------------------------------------------------------
 # Apparence et spectre
-# ----------------------------------------------------------------------
-
 def show_transparency_settings(app, *args):
     dialog = Gtk.Dialog(
         title=app.tr("Réglages de transparence"),
@@ -2293,10 +2272,7 @@ def show_spectrum_sync(app, *args):
     except Exception: pass
     win.show_all()
 
-# ----------------------------------------------------------------------
 # Scrobbling, minuteur d'arrêt, sortie audio, crossfade
-# ----------------------------------------------------------------------
-
 def show_scrobbling_dialog(app, *args):
     import urllib.parse
     dialog = Gtk.Dialog(
@@ -2756,10 +2732,7 @@ def show_crossfade_dialog(app, *args):
     dialog.run()
     dialog.destroy()
 
-# ----------------------------------------------------------------------
 # À propos
-# ----------------------------------------------------------------------
-
 def _translate_about_dialog_buttons(app, dialog):
     def _norm(text):
         return (text or "").replace("_", "").strip().casefold()
@@ -2846,7 +2819,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.5.11")
+    dialog.set_version("1.5.12")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )

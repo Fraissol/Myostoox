@@ -17,9 +17,6 @@ for _ns, _ver in (("Gtk", "3.0"), ("Gdk", "3.0")):
 from gi.repository import Gtk, Gdk
 
 
-# ----------------------------------------------------------------------
-# Globales du module principal (injectées par bind)
-# ----------------------------------------------------------------------
 WINDOW_PLACEMENTS = None
 WINDOW_PLACEMENT_MARGIN = None
 
@@ -95,7 +92,6 @@ def _apply_window_placement(app, placement=None):
     except Exception as e:
         print("window placement:", e, file=sys.stderr)
     return False
-
 
 
 def set_window_layer(app, layer):
