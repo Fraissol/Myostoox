@@ -305,7 +305,6 @@ Myostoox/
     ├── colorimetry.py
     ├── colorimetry_props.py
     ├── compact_player.py
-    ├── config.py               # Paths, resume, autostart
     ├── cover.py
     ├── crossfade.py
     ├── dialogs.py              # Dialogs
