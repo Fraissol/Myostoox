@@ -133,6 +133,8 @@ And it brings together music, videos, Internet radio, TV and M3U playlists, as w
     • Video & Containers: .mp4, .mkv, .avi, .webm, .mov, .mpeg, .mpg, .ac3, .m4v, .ts, .wmv, .flv, .ogv
     
     • Playlists & IPTV: .m3u, .m3u8, .pls
+
+    • Subtitles: .srt, .sub, .ass, .vtt
     
     • Lyrics: .lrc, .txt
 
