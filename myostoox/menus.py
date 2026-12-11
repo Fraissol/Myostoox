@@ -34,7 +34,7 @@ try:
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
-    from gi.repository import Gtk, Gdk, GLib
+    from gi.repository import Gtk, Gdk, GLib, Pango
 except Exception:
     Gtk = Gdk = GLib = None
 
@@ -75,6 +75,148 @@ LANGUAGES = (
 )
 
 
+SUGGESTED_MEDIA_CATEGORIES = (
+    "Infos", "Sport", "Météo", "Documentaires", "Musique",
+    "Musique Jazz", "Musique Rock", "Culture", "Jeunesse", "Local",
+)
+
+
+def _cat_text(app, raw):
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    if raw in SUGGESTED_MEDIA_CATEGORIES:
+        return app.tr(raw)
+    return raw
+
+
+def _media_row_item(app, entry, on_play, cat_chars):
+    item = Gtk.MenuItem()
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    box.set_hexpand(True)
+    name = Gtk.Label(label=entry.get("name") or "")
+    name.set_xalign(0)
+    name.set_hexpand(True)
+    name.set_ellipsize(Pango.EllipsizeMode.END)
+    box.pack_start(name, True, True, 0)
+    clabel = _cat_text(app, entry.get("category"))
+    cat = Gtk.Label(label=clabel)
+    cat.set_xalign(1)
+    try:
+        # Largeur = la plus longue catégorie affichée, pas une colonne fixe.
+        cat.set_width_chars(max(cat_chars, 1))
+        cat.set_ellipsize(Pango.EllipsizeMode.END)
+        cat.get_style_context().add_class("dim-label")
+    except Exception:
+        pass
+    box.pack_end(cat, False, False, 0)
+    item.add(box)
+    item.connect("activate", lambda *_a, e=entry: on_play(e))
+    return item
+
+
+def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, filter_key):
+    """Sous-menu : sélecteur de catégorie en tête, nom + catégorie, puis Gérer."""
+    for child in list(submenu.get_children()):
+        submenu.remove(child)
+
+    cats = []
+    seen = set()
+    has_plain = False
+    for it in items or []:
+        cat = str(it.get("category") or "").strip()
+        if not cat:
+            has_plain = True
+            continue
+        if cat not in seen:
+            seen.add(cat)
+            cats.append(cat)
+    cats.sort(key=lambda c: _cat_text(app, c).lower())
+    choices = [("all", app.tr("Toutes"))]
+    if has_plain:
+        choices.append(("__plain__", app.tr("Divers")))
+    for cat in cats:
+        choices.append((cat, _cat_text(app, cat)))
+    cat_chars = 1
+    for _cid, label in choices:
+        cat_chars = max(cat_chars, len(label))
+    for it in items or []:
+        cat_chars = max(cat_chars, len(_cat_text(app, it.get("category"))))
+    cat_chars = min(cat_chars, 16)
+
+    current = "all"
+
+    def _label_for(cid):
+        for i, lab in choices:
+            if i == cid:
+                return lab
+        return app.tr("Toutes")
+
+    header = Gtk.MenuItem(label=app.tr("Catégorie :") + "  " + _label_for(current))
+    cat_menu = Gtk.Menu()
+    header.set_submenu(cat_menu)
+    submenu.append(header)
+    submenu.append(Gtk.SeparatorMenuItem())
+
+    rows = []
+    ordered = sorted(items or [], key=lambda x: (x.get("name") or "").lower())
+    for it in ordered:
+        row = _media_row_item(app, it, on_play, cat_chars)
+        rows.append((row, str(it.get("category") or "").strip()))
+        submenu.append(row)
+    if not rows:
+        empty = Gtk.MenuItem(label=app.tr("Aucune entrée"))
+        empty.set_sensitive(False)
+        submenu.append(empty)
+
+    submenu.append(Gtk.SeparatorMenuItem())
+    manage = Gtk.MenuItem()
+    manage_label = Gtk.Label()
+    manage_label.set_markup(
+        "<i>" + GLib.markup_escape_text(manage_text) + "</i>"
+    )
+    manage_label.set_xalign(0)
+    manage.add(manage_label)
+    manage.connect("activate", lambda *_a: manage_cb())
+    submenu.append(manage)
+
+    cat_items = []
+
+    def _matches(cat, wanted):
+        if wanted in ("all", ""):
+            return True
+        if wanted == "__plain__":
+            return not cat
+        return cat == wanted
+
+    def _apply(cid, save=True):
+        header.set_label(app.tr("Catégorie :") + "  " + _label_for(cid))
+        any_shown = False
+        for row, cat in rows:
+            show = _matches(cat, cid)
+            row.set_visible(show)
+            if show:
+                any_shown = True
+        if not any_shown and rows:
+            pass
+        for item, icid in cat_items:
+            mark = "•  " if icid == cid else "    "
+            item.set_label(mark + _label_for(icid))
+
+    for cid, lab in choices:
+        item = Gtk.MenuItem(label=("•  " if cid == current else "    ") + lab)
+        def _on_select(w, c=cid):
+            _apply(c)
+        item.connect("select", _on_select)
+        cat_menu.append(item)
+        cat_items.append((item, cid))
+
+    _apply(current)
+    submenu.show_all()
+    _apply(current)
+
+
+
 def show_menu(app, button):
     old = getattr(app, "_main_popup_menu", None)
     if old is not None:
@@ -88,39 +230,22 @@ def show_menu(app, button):
     radios_menu = Gtk.Menu()
     radios_item = Gtk.MenuItem(label=app.tr("Radios"))
     radios_item.set_submenu(radios_menu)
-    if app.radios:
-        for radio in app.radios:
-            item = Gtk.MenuItem(label=radio["name"])
-            item.connect("activate", lambda w, u=radio["url"]: app.play_radio(u))
-            radios_menu.append(item)
-        radios_menu.append(Gtk.SeparatorMenuItem())
-    manage_item = Gtk.MenuItem()
-    manage_label = Gtk.Label()
-    manage_label.set_markup("<i>" + GLib.markup_escape_text(app.tr("Gérer les radios…")) + "</i>")
-    manage_label.set_xalign(0)
-    manage_item.add(manage_label)
-    manage_item.connect("activate", app.manage_radios)
-    radios_menu.append(manage_item)
+    _fill_media_submenu(
+        app, radios_menu, list(app.radios or []),
+        lambda it: app.play_radio(it.get("url")),
+        app.tr("Gérer les radios…"), app.manage_radios,
+        "radio",
+    )
     menu.append(radios_item)
     tvs_menu = Gtk.Menu()
     tvs_item = Gtk.MenuItem(label=app.tr("TV"))
     tvs_item.set_submenu(tvs_menu)
-    if app.tvs:
-        for tv in app.tvs:
-            item = Gtk.MenuItem(label=tv["name"])
-            item.connect(
-                "activate",
-                lambda w, u=tv["url"], n=tv["name"]: app.play_tv(u, n),
-            )
-            tvs_menu.append(item)
-        tvs_menu.append(Gtk.SeparatorMenuItem())
-    manage_tv_item = Gtk.MenuItem()
-    manage_tv_label = Gtk.Label()
-    manage_tv_label.set_markup("<i>" + GLib.markup_escape_text(app.tr("Gérer la TV…")) + "</i>")
-    manage_tv_label.set_xalign(0)
-    manage_tv_item.add(manage_tv_label)
-    manage_tv_item.connect("activate", app.manage_tvs)
-    tvs_menu.append(manage_tv_item)
+    _fill_media_submenu(
+        app, tvs_menu, list(app.tvs or []),
+        lambda it: app.play_tv(it.get("url"), it.get("name")),
+        app.tr("Gérer la TV…"), app.manage_tvs,
+        "tv",
+    )
     menu.append(tvs_item)
     bouquets_menu = Gtk.Menu()
     bouquets_item = Gtk.MenuItem(label=app.tr("Bouquet vidéos"))
@@ -929,49 +1054,25 @@ def _build_playlist_context_menu(app, filename=None, multi=False):
         )
         menu.append(metadata)
     menu.append(Gtk.SeparatorMenuItem())
-    radios_root = Gtk.MenuItem(label=app.tr("Radios"))
     radios_sub = Gtk.Menu()
+    radios_root = Gtk.MenuItem(label=app.tr("Radios"))
     radios_root.set_submenu(radios_sub)
-    radios = getattr(app, "radios", None) or []
-    if radios:
-        for radio in radios:
-            try:
-                name = radio.get("name") or radio.get("url") or "?"
-                url = radio.get("url") or ""
-                item = Gtk.MenuItem(label=name)
-                if url:
-                    item.connect(
-                        "activate",
-                        lambda w, u=url: app.play_radio(u),
-                    )
-                radios_sub.append(item)
-            except Exception: pass
-        radios_sub.append(Gtk.SeparatorMenuItem())
-    manage_r = Gtk.MenuItem(label=app.tr("Gérer les radios…"))
-    manage_r.connect("activate", app.manage_radios)
-    radios_sub.append(manage_r)
+    _fill_media_submenu(
+        app, radios_sub, list(getattr(app, "radios", None) or []),
+        lambda it: app.play_radio(it.get("url")),
+        app.tr("Gérer les radios…"), app.manage_radios,
+        "radio",
+    )
     menu.append(radios_root)
-    tvs_root = Gtk.MenuItem(label=app.tr("TV"))
     tvs_sub = Gtk.Menu()
+    tvs_root = Gtk.MenuItem(label=app.tr("TV"))
     tvs_root.set_submenu(tvs_sub)
-    tvs = getattr(app, "tvs", None) or []
-    if tvs:
-        for tv in tvs:
-            try:
-                name = tv.get("name") or tv.get("url") or "?"
-                url = tv.get("url") or ""
-                item = Gtk.MenuItem(label=name)
-                if url:
-                    item.connect(
-                        "activate",
-                        lambda w, u=url, n=name: app.play_tv(u, n),
-                    )
-                tvs_sub.append(item)
-            except Exception: pass
-        tvs_sub.append(Gtk.SeparatorMenuItem())
-    manage_tv = Gtk.MenuItem(label=app.tr("Gérer la TV…"))
-    manage_tv.connect("activate", app.manage_tvs)
-    tvs_sub.append(manage_tv)
+    _fill_media_submenu(
+        app, tvs_sub, list(getattr(app, "tvs", None) or []),
+        lambda it: app.play_tv(it.get("url"), it.get("name")),
+        app.tr("Gérer la TV…"), app.manage_tvs,
+        "tv",
+    )
     menu.append(tvs_root)
     bouquets_root = Gtk.MenuItem(label=app.tr("Bouquet vidéos"))
     bouquets_sub = Gtk.Menu()

@@ -94,7 +94,8 @@ def load_radios(app):
                 if isinstance(item, dict) and "name" in item and "url" in item:
                     app.radios.append({
                         "name": str(item["name"]).strip(),
-                        "url": str(item["url"]).strip()
+                        "url": str(item["url"]).strip(),
+                        "category": str(item.get("category") or "").strip(),
                     })
     except Exception as exc:
         print("Impossible de charger les radios :", exc, file=sys.stderr)
@@ -149,7 +150,8 @@ def load_tvs(app):
                 if isinstance(item, dict) and "name" in item and "url" in item:
                     app.tvs.append({
                         "name": str(item["name"]).strip(),
-                        "url": str(item["url"]).strip()
+                        "url": str(item["url"]).strip(),
+                        "category": str(item.get("category") or "").strip(),
                     })
     except Exception as exc:
         print("Impossible de charger les TV :", exc, file=sys.stderr)

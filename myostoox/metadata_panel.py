@@ -229,6 +229,14 @@ def _apply_metadata_panel_visibility(app):
     )
     try:
         if compact: return
+        # Plein écran : le panneau ne doit jamais réapparaître
+        # (changement de piste, EOS, etc.).
+        if bool(getattr(app, "is_fullscreen", False)):
+            for w in (wrap, bar):
+                if w is None: continue
+                try: w.hide()
+                except Exception: pass
+            return
         show = bool(getattr(app, "show_metadata_panel", True))
         for w in (wrap, bar):
             if w is None: continue

@@ -341,75 +341,230 @@ def _style_app_dialog(app, widget):
     except Exception: pass
 
 # Gestion des Radios / TV / Bouquets
-def manage_radios(app, *args):
+
+# Catégories suggérées (clé française, affichée via tr()).
+# Une catégorie libre saisie par l'utilisateur est conservée telle quelle.
+SUGGESTED_MEDIA_CATEGORIES = (
+    "Infos",
+    "Sport",
+    "Météo",
+    "Documentaires",
+    "Musique",
+    "Musique Jazz",
+    "Musique Rock",
+    "Culture",
+    "Jeunesse",
+    "Local",
+)
+
+
+def _canonical_category(app, text):
+    text = (text or "").strip()
+    if not text:
+        return ""
+    for key in SUGGESTED_MEDIA_CATEGORIES:
+        if text == key or text == app.tr(key):
+            return key
+    return text
+
+
+def _category_combo(app, current="", extra=()):
+    combo = Gtk.ComboBoxText.new_with_entry()
+    seen = set()
+    for key in list(SUGGESTED_MEDIA_CATEGORIES) + list(extra or []):
+        key = (key or "").strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        combo.append_text(app.tr(key) if key in SUGGESTED_MEDIA_CATEGORIES else key)
+    entry = combo.get_child()
+    shown = ""
+    if current:
+        shown = (
+            app.tr(current)
+            if current in SUGGESTED_MEDIA_CATEGORIES
+            else current
+        )
+    entry.set_text(shown)
+    entry.set_hexpand(True)
+    return combo
+
+
+def _manage_media_list(app, title, items, save_fn, edit_fn, play_label):
     dialog = Gtk.Dialog(
-        title=app.tr("Gérer les radios"),
+        title=title,
         parent=app,
-        flags=Gtk.DialogFlags.MODAL
+        flags=Gtk.DialogFlags.MODAL,
     )
-    dialog.set_default_size(app._ui_s(560), app._ui_s(380))
+    dialog.set_default_size(app._ui_s(680), app._ui_s(440))
     dialog.add_button(app.tr("Fermer"), Gtk.ResponseType.CLOSE)
     app._style_app_dialog(dialog)
     area = dialog.get_content_area()
     area.set_border_width(12)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     area.pack_start(box, True, True, 0)
-    store = Gtk.ListStore(str, str)
-    for radio in app.radios:
-        store.append([radio["name"], radio["url"]])
+
+    filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    box.pack_start(filter_row, False, False, 0)
+    filter_row.pack_start(
+        Gtk.Label(label=app.tr("Catégorie :"), xalign=0), False, False, 0
+    )
+    filter_combo = Gtk.ComboBoxText()
+    filter_combo.set_hexpand(True)
+    filter_row.pack_start(filter_combo, True, True, 0)
+
+    store = Gtk.ListStore(str, str, str)
+    for item in items:
+        store.append([
+            item.get("name") or "",
+            item.get("url") or "",
+            item.get("category") or "",
+        ])
+
+    def _known_categories():
+        cats = []
+        seen = set()
+        for row in store:
+            c = (row[2] or "").strip()
+            if c and c not in seen:
+                seen.add(c)
+                cats.append(c)
+        return cats
+
+    def _refill_filter(keep=None):
+        current = keep
+        if current is None:
+            current = filter_combo.get_active_id() or "all"
+        filter_combo.remove_all()
+        filter_combo.append("all", app.tr("Toutes"))
+        has_plain = any(not (row[2] or "").strip() for row in store)
+        if has_plain:
+            filter_combo.append("__plain__", app.tr("Divers"))
+        for c in sorted(_known_categories(), key=lambda x: app.tr(x).lower()):
+            label = app.tr(c) if c in SUGGESTED_MEDIA_CATEGORIES else c
+            filter_combo.append(c, label)
+        if not filter_combo.set_active_id(current or "all"):
+            filter_combo.set_active(0)
+
+    filt = store.filter_new()
+
+    def _visible(model, it, _data):
+        wanted = filter_combo.get_active_id() or "all"
+        if wanted in ("", "all"):
+            return True
+        cat = (model[it][2] or "").strip()
+        if wanted == "__plain__":
+            return not cat
+        return cat == wanted
+
+    filt.set_visible_func(_visible)
+    filter_combo.connect("changed", lambda *a: filt.refilter())
+
     scroll = Gtk.ScrolledWindow()
     scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
     scroll.set_vexpand(True)
     box.pack_start(scroll, True, True, 0)
-    tree = Gtk.TreeView(model=store)
+    tree = Gtk.TreeView(model=filt)
     tree.set_headers_visible(True)
     renderer = Gtk.CellRendererText()
     col = Gtk.TreeViewColumn(app.tr("Nom"), renderer, text=0)
     col.set_expand(True)
     tree.append_column(col)
     renderer = Gtk.CellRendererText()
+    col = Gtk.TreeViewColumn(app.tr("Catégorie"), renderer)
+    col.set_expand(False)
+    col.set_min_width(app._ui_s(120))
+
+    def _cat_cell(_col, cell, model, it, _data):
+        raw = (model[it][2] or "").strip()
+        if not raw:
+            cell.set_property("text", "")
+        elif raw in SUGGESTED_MEDIA_CATEGORIES:
+            cell.set_property("text", app.tr(raw))
+        else:
+            cell.set_property("text", raw)
+
+    col.set_cell_data_func(renderer, _cat_cell)
+    tree.append_column(col)
+    renderer = Gtk.CellRendererText()
     col = Gtk.TreeViewColumn(app.tr("URL"), renderer, text=1)
     col.set_expand(True)
     tree.append_column(col)
     scroll.add(tree)
-    def _sync_radios_from_store():
-        app.radios = [
-            {"name": row[0], "url": row[1]} for row in store
-        ]
-        app.save_radios()
+
+    def _sync():
+        rebuilt = []
+        for row in store:
+            entry = {"name": row[0], "url": row[1]}
+            cat = (row[2] or "").strip()
+            if cat:
+                entry["category"] = cat
+            rebuilt.append(entry)
+        save_fn(rebuilt)
+        _refill_filter()
+
     def on_add(*a):
-        name, url = app._radio_edit_dialog()
-        if name and url:
-            store.append([name, url])
-            _sync_radios_from_store()
+        result = edit_fn()
+        if not result or not result[0] or not result[1]:
+            return
+        name, url, cat = result
+        store.append([name, url, cat])
+        _sync()
+
     def on_edit(*a):
-        model, it = tree.get_selection().get_selected()
-        if it is None: return
-        old_name = model[it][0]
-        old_url = model[it][1]
-        name, url = app._radio_edit_dialog(old_name, old_url)
-        if name and url:
-            model[it][0] = name
-            model[it][1] = url
-            _sync_radios_from_store()
+        fit = tree.get_selection().get_selected()[1]
+        if fit is None:
+            return
+        cit = filt.convert_iter_to_child_iter(fit)
+        old_name = store[cit][0]
+        old_url = store[cit][1]
+        old_cat = store[cit][2]
+        result = edit_fn(old_name, old_url, old_cat)
+        if not result or not result[0] or not result[1]:
+            return
+        name, url, cat = result
+        store[cit][0] = name
+        store[cit][1] = url
+        store[cit][2] = cat
+        _sync()
+
     def on_remove(*a):
-        model, it = tree.get_selection().get_selected()
-        if it is None: return
-        model.remove(it)
-        _sync_radios_from_store()
+        fit = tree.get_selection().get_selected()[1]
+        if fit is None:
+            return
+        cit = filt.convert_iter_to_child_iter(fit)
+        store.remove(cit)
+        _sync()
+
     def on_move(delta):
-        model, it = tree.get_selection().get_selected()
-        if it is None: return
-        path = model.get_path(it)
+        fit = tree.get_selection().get_selected()[1]
+        if fit is None:
+            return
+        cit = filt.convert_iter_to_child_iter(fit)
+        path = store.get_path(cit)
         idx = path.get_indices()[0]
-        new_idx = idx + delta
-        n = len(model)
-        if new_idx < 0 or new_idx >= n: return
-        other = model.get_iter(Gtk.TreePath.new_from_indices([new_idx]))
-        model.swap(it, other)
-        tree.get_selection().select_iter(it)
-        tree.scroll_to_cell(model.get_path(it), None, False, 0, 0)
-        _sync_radios_from_store()
+        # Déplacer parmi les lignes visibles du filtre courant.
+        visible = []
+        it = filt.get_iter_first()
+        while it is not None:
+            visible.append(filt.convert_iter_to_child_iter(it))
+            it = filt.iter_next(it)
+        pos = None
+        for i, vit in enumerate(visible):
+            if store.get_path(vit).get_indices()[0] == idx:
+                pos = i
+                break
+        if pos is None:
+            return
+        new_pos = pos + delta
+        if new_pos < 0 or new_pos >= len(visible):
+            return
+        other = visible[new_pos]
+        store.swap(cit, other)
+        tree.get_selection().select_iter(filt.convert_child_iter_to_iter(cit))
+        tree.scroll_to_cell(filt.get_path(filt.convert_child_iter_to_iter(cit)), None, False, 0, 0)
+        _sync()
+
     btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
     box.pack_start(btn_row, False, False, 0)
     btn_left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -434,151 +589,64 @@ def manage_radios(app, *args):
     btn_remove = Gtk.Button(label=app.tr("Supprimer"))
     btn_remove.connect("clicked", on_remove)
     btn_right.pack_start(btn_remove, False, False, 0)
+
+    _refill_filter("all")
     dialog.show_all()
     dialog.run()
     dialog.destroy()
 
 
-def _radio_edit_dialog(app, name="", url=""):
-    d = Gtk.Dialog(
-        title=app.tr("Radio"),
-        parent=app,
-        flags=Gtk.DialogFlags.MODAL
+def manage_radios(app, *args):
+    def _save(items):
+        app.radios = items
+        app.save_radios()
+
+    def _edit(name="", url="", category=""):
+        return app._radio_edit_dialog(name, url, category)
+
+    _manage_media_list(
+        app,
+        app.tr("Gérer les radios"),
+        app.radios,
+        _save,
+        _edit,
+        app.tr("Radios"),
     )
-    d.set_default_size(app._ui_s(420), app._ui_s(140))
-    d.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
-    d.add_button(app.tr("Valider"), Gtk.ResponseType.OK)
-    d.set_default_response(Gtk.ResponseType.OK)
-    area = d.get_content_area()
-    area.set_border_width(12)
-    grid = Gtk.Grid()
-    grid.set_row_spacing(8)
-    grid.set_column_spacing(10)
-    area.pack_start(grid, True, True, 0)
-    grid.attach(Gtk.Label(label=app.tr("Nom :"), xalign=1), 0, 0, 1, 1)
-    entry_name = Gtk.Entry()
-    entry_name.set_text(name)
-    entry_name.set_hexpand(True)
-    grid.attach(entry_name, 1, 0, 1, 1)
-    grid.attach(Gtk.Label(label=app.tr("URL :"), xalign=1), 0, 1, 1, 1)
-    entry_url = Gtk.Entry()
-    entry_url.set_text(url)
-    entry_url.set_hexpand(True)
-    grid.attach(entry_url, 1, 1, 1, 1)
-    d.show_all()
-    response = d.run()
-    new_name = entry_name.get_text().strip()
-    new_url = entry_url.get_text().strip()
-    d.destroy()
-    if response == Gtk.ResponseType.OK and new_name and new_url: return new_name, new_url
-    return None, None
+
+
+def _radio_edit_dialog(app, name="", url="", category=""):
+    return _media_edit_dialog(app, app.tr("Radio"), name, url, category)
 
 
 def manage_tvs(app, *args):
-    dialog = Gtk.Dialog(
-        title=app.tr("Gérer la TV"),
-        parent=app,
-        flags=Gtk.DialogFlags.MODAL
-    )
-    dialog.set_default_size(app._ui_s(560), app._ui_s(380))
-    dialog.add_button(app.tr("Fermer"), Gtk.ResponseType.CLOSE)
-    app._style_app_dialog(dialog)
-    area = dialog.get_content_area()
-    area.set_border_width(12)
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    area.pack_start(box, True, True, 0)
-    store = Gtk.ListStore(str, str)
-    for tv in app.tvs:
-        store.append([tv["name"], tv["url"]])
-    scroll = Gtk.ScrolledWindow()
-    scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-    scroll.set_vexpand(True)
-    box.pack_start(scroll, True, True, 0)
-    tree = Gtk.TreeView(model=store)
-    tree.set_headers_visible(True)
-    renderer = Gtk.CellRendererText()
-    col = Gtk.TreeViewColumn(app.tr("Nom"), renderer, text=0)
-    col.set_expand(True)
-    tree.append_column(col)
-    renderer = Gtk.CellRendererText()
-    col = Gtk.TreeViewColumn(app.tr("URL"), renderer, text=1)
-    col.set_expand(True)
-    tree.append_column(col)
-    scroll.add(tree)
-    def _sync_tvs_from_store():
-        app.tvs = [
-            {"name": row[0], "url": row[1]} for row in store
-        ]
+    def _save(items):
+        app.tvs = items
         app.save_tvs()
-    def on_add(*a):
-        name, url = app._tv_edit_dialog()
-        if name and url:
-            store.append([name, url])
-            _sync_tvs_from_store()
-    def on_edit(*a):
-        model, it = tree.get_selection().get_selected()
-        if it is None: return
-        old_name = model[it][0]
-        old_url = model[it][1]
-        name, url = app._tv_edit_dialog(old_name, old_url)
-        if name and url:
-            model[it][0] = name
-            model[it][1] = url
-            _sync_tvs_from_store()
-    def on_remove(*a):
-        model, it = tree.get_selection().get_selected()
-        if it is None: return
-        model.remove(it)
-        _sync_tvs_from_store()
-    def on_move(delta):
-        model, it = tree.get_selection().get_selected()
-        if it is None: return
-        path = model.get_path(it)
-        idx = path.get_indices()[0]
-        new_idx = idx + delta
-        n = len(model)
-        if new_idx < 0 or new_idx >= n: return
-        other = model.get_iter(Gtk.TreePath.new_from_indices([new_idx]))
-        model.swap(it, other)
-        tree.get_selection().select_iter(it)
-        tree.scroll_to_cell(model.get_path(it), None, False, 0, 0)
-        _sync_tvs_from_store()
-    btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-    box.pack_start(btn_row, False, False, 0)
-    btn_left = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-    btn_row.pack_start(btn_left, False, False, 0)
-    btn_up = Gtk.Button(label="▲")
-    btn_up.set_tooltip_text(app.tr("Monter"))
-    btn_up.connect("clicked", lambda *a: on_move(-1))
-    btn_left.pack_start(btn_up, False, False, 0)
-    btn_down = Gtk.Button(label="▼")
-    btn_down.set_tooltip_text(app.tr("Descendre"))
-    btn_down.connect("clicked", lambda *a: on_move(1))
-    btn_left.pack_start(btn_down, False, False, 0)
-    btn_right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-    btn_right.set_halign(Gtk.Align.END)
-    btn_row.pack_end(btn_right, False, False, 0)
-    btn_add = Gtk.Button(label=app.tr("Ajouter"))
-    btn_add.connect("clicked", on_add)
-    btn_right.pack_start(btn_add, False, False, 0)
-    btn_edit = Gtk.Button(label=app.tr("Modifier"))
-    btn_edit.connect("clicked", on_edit)
-    btn_right.pack_start(btn_edit, False, False, 0)
-    btn_remove = Gtk.Button(label=app.tr("Supprimer"))
-    btn_remove.connect("clicked", on_remove)
-    btn_right.pack_start(btn_remove, False, False, 0)
-    dialog.show_all()
-    dialog.run()
-    dialog.destroy()
 
+    def _edit(name="", url="", category=""):
+        return app._tv_edit_dialog(name, url, category)
 
-def _tv_edit_dialog(app, name="", url=""):
-    d = Gtk.Dialog(
-        title=app.tr("TV"),
-        parent=app,
-        flags=Gtk.DialogFlags.MODAL
+    _manage_media_list(
+        app,
+        app.tr("Gérer la TV"),
+        app.tvs,
+        _save,
+        _edit,
+        app.tr("TV"),
     )
-    d.set_default_size(app._ui_s(420), app._ui_s(140))
+
+
+def _tv_edit_dialog(app, name="", url="", category=""):
+    return _media_edit_dialog(app, app.tr("TV"), name, url, category)
+
+
+def _media_edit_dialog(app, title, name="", url="", category=""):
+    d = Gtk.Dialog(
+        title=title,
+        parent=app,
+        flags=Gtk.DialogFlags.MODAL,
+    )
+    d.set_default_size(app._ui_s(460), app._ui_s(190))
     d.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
     d.add_button(app.tr("Valider"), Gtk.ResponseType.OK)
     d.set_default_response(Gtk.ResponseType.OK)
@@ -598,13 +666,27 @@ def _tv_edit_dialog(app, name="", url=""):
     entry_url.set_text(url)
     entry_url.set_hexpand(True)
     grid.attach(entry_url, 1, 1, 1, 1)
+    grid.attach(Gtk.Label(label=app.tr("Catégorie :"), xalign=1), 0, 2, 1, 1)
+    extra = []
+    try:
+        for seq in (getattr(app, "radios", None) or [], getattr(app, "tvs", None) or []):
+            for it in seq:
+                c = str(it.get("category") or "").strip()
+                if c:
+                    extra.append(c)
+    except Exception:
+        pass
+    combo = _category_combo(app, category, extra)
+    grid.attach(combo, 1, 2, 1, 1)
     d.show_all()
     response = d.run()
     new_name = entry_name.get_text().strip()
     new_url = entry_url.get_text().strip()
+    new_cat = _canonical_category(app, combo.get_child().get_text())
     d.destroy()
-    if response == Gtk.ResponseType.OK and new_name and new_url: return new_name, new_url
-    return None, None
+    if response == Gtk.ResponseType.OK and new_name and new_url:
+        return new_name, new_url, new_cat
+    return None, None, ""
 
 
 def manage_bouquets(app, *args):
@@ -2819,7 +2901,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.5.12")
+    dialog.set_version("1.5.13")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )

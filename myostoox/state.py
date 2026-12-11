@@ -31,6 +31,9 @@ SPECTRUM_SYNC_OFFSET_MIN_MS = None
 SPECTRUM_SYNC_OFFSET_MAX_MS = None
 PLAYBACK_RATES = None
 is_special_source = None
+is_video_file = None
+is_dvd = None
+is_bluray = None
 
 _MAIN_NAMES = (
     "STATE_FILE",
@@ -45,6 +48,9 @@ _MAIN_NAMES = (
     "SPECTRUM_SYNC_OFFSET_MAX_MS",
     "PLAYBACK_RATES",
     "is_special_source",
+    "is_video_file",
+    "is_dvd",
+    "is_bluray",
 )
 
 
@@ -84,6 +90,18 @@ def save_state(app):
             or getattr(app, "is_paused", False)
         ):
             last_path = None
+        # Quitter pendant une vidéo = stop : pas de volet vidéo au prochain lancement.
+        try:
+            if last_path and (
+                bool(getattr(app, "current_is_video", False))
+                or (callable(is_video_file) and is_video_file(last_path))
+                or (callable(is_dvd) and is_dvd(last_path))
+                or (callable(is_bluray) and is_bluray(last_path))
+            ):
+                last_path = None
+        except Exception:
+            if bool(getattr(app, "current_is_video", False)):
+                last_path = None
         state = {
             "volume": app.volume_scale.get_value(),
             "eq_preamp_db": float(getattr(app, "eq_preamp_db", 0.0) or 0.0),
@@ -316,6 +334,16 @@ def restore_state(app):
     try: app._rebuild_video_color_filter()
     except Exception: pass
     last_path = state.get("last_path")
+    # Ancien état : ne pas restaurer une vidéo en pause (volet noir).
+    try:
+        if last_path and (
+            (callable(is_video_file) and is_video_file(last_path))
+            or (callable(is_dvd) and is_dvd(last_path))
+            or (callable(is_bluray) and is_bluray(last_path))
+        ):
+            last_path = None
+    except Exception:
+        pass
     if last_path and last_path in app.get_paths():
         if is_special_source(last_path) or (
             isinstance(last_path, str) and os.path.isfile(last_path)
