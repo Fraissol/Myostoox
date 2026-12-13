@@ -96,6 +96,7 @@ def load_radios(app):
                         "name": str(item["name"]).strip(),
                         "url": str(item["url"]).strip(),
                         "category": str(item.get("category") or "").strip(),
+                        "country": str(item.get("country") or "").strip().upper(),
                     })
     except Exception as exc:
         print("Impossible de charger les radios :", exc, file=sys.stderr)
@@ -152,6 +153,7 @@ def load_tvs(app):
                         "name": str(item["name"]).strip(),
                         "url": str(item["url"]).strip(),
                         "category": str(item.get("category") or "").strip(),
+                        "country": str(item.get("country") or "").strip().upper(),
                     })
     except Exception as exc:
         print("Impossible de charger les TV :", exc, file=sys.stderr)

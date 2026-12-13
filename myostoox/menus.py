@@ -99,11 +99,19 @@ def _media_row_item(app, entry, on_play, cat_chars):
     name.set_hexpand(True)
     name.set_ellipsize(Pango.EllipsizeMode.END)
     box.pack_start(name, True, True, 0)
+    country = (entry.get("country") or "").strip().upper()
+    code = Gtk.Label(label=country)
+    code.set_xalign(1)
+    try:
+        code.set_width_chars(2)
+        code.get_style_context().add_class("dim-label")
+    except Exception:
+        pass
+    box.pack_end(code, False, False, 0)
     clabel = _cat_text(app, entry.get("category"))
     cat = Gtk.Label(label=clabel)
     cat.set_xalign(1)
     try:
-        # Largeur = la plus longue catégorie affichée, pas une colonne fixe.
         cat.set_width_chars(max(cat_chars, 1))
         cat.set_ellipsize(Pango.EllipsizeMode.END)
         cat.get_style_context().add_class("dim-label")
@@ -159,8 +167,7 @@ def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, fi
     submenu.append(Gtk.SeparatorMenuItem())
 
     rows = []
-    ordered = sorted(items or [], key=lambda x: (x.get("name") or "").lower())
-    for it in ordered:
+    for it in items or []:
         row = _media_row_item(app, it, on_play, cat_chars)
         rows.append((row, str(it.get("category") or "").strip()))
         submenu.append(row)
@@ -200,11 +207,11 @@ def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, fi
         if not any_shown and rows:
             pass
         for item, icid in cat_items:
-            mark = "•  " if icid == cid else "    "
+            mark = "⮜  " if icid == cid else "    "
             item.set_label(mark + _label_for(icid))
 
     for cid, lab in choices:
-        item = Gtk.MenuItem(label=("•  " if cid == current else "    ") + lab)
+        item = Gtk.MenuItem(label=("⮜  " if cid == current else "    ") + lab)
         def _on_select(w, c=cid):
             _apply(c)
         item.connect("select", _on_select)
@@ -1047,7 +1054,7 @@ def _build_playlist_context_menu(app, filename=None, multi=False):
     rep_pl.connect("toggled", _on_rep_pl)
     menu.append(rep_pl)
     if filename and not multi:
-        metadata = Gtk.MenuItem(label=app.tr("Métadonnées…"))
+        metadata = Gtk.MenuItem(label=app.tr("Informations"))
         metadata.connect(
             "activate",
             lambda item, p=filename: app.show_metadata(p),

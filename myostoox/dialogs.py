@@ -357,6 +357,13 @@ SUGGESTED_MEDIA_CATEGORIES = (
     "Local",
 )
 
+# Codes pays ISO 3166-1 alpha-2. La clé est le code ; le nom affiché
+# est la traduction de « Pays:XX ». Un code libre reste éditable.
+SUGGESTED_COUNTRY_CODES = (
+    "FR", "US", "GB", "DE", "ES", "IT", "BE", "CH", "CA", "BR",
+    "PT", "NL", "PL", "SE", "JP", "CN", "KR", "RU", "AU", "MX",
+)
+
 
 def _canonical_category(app, text):
     text = (text or "").strip()
@@ -366,6 +373,53 @@ def _canonical_category(app, text):
         if text == key or text == app.tr(key):
             return key
     return text
+
+
+def _country_label(app, code):
+    code = (code or "").strip().upper()
+    if not code:
+        return ""
+    key = "Pays:" + code
+    label = app.tr(key)
+    if label == key:
+        return code
+    return code + " — " + label
+
+
+def _canonical_country(app, text):
+    text = (text or "").strip()
+    if not text:
+        return ""
+    upper = text.upper()
+    if upper in SUGGESTED_COUNTRY_CODES:
+        return upper
+    for code in SUGGESTED_COUNTRY_CODES:
+        if text == _country_label(app, code) or text == app.tr("Pays:" + code):
+            return code
+    # Code libre : deux lettres si possible, sinon le texte saisi.
+    compact = "".join(ch for ch in upper if ch.isalnum())
+    if len(compact) == 2 and compact.isalpha():
+        return compact
+    return text
+
+
+def _country_combo(app, current="", extra=()):
+    combo = Gtk.ComboBoxText.new_with_entry()
+    seen = set()
+    for code in list(SUGGESTED_COUNTRY_CODES) + list(extra or []):
+        code = (code or "").strip().upper()
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        # id = code, pour éviter le gel du set_text qui matche une entrée.
+        combo.append(code, _country_label(app, code))
+    entry = combo.get_child()
+    entry.set_hexpand(True)
+    current = (current or "").strip().upper()
+    if current:
+        if not combo.set_active_id(current):
+            entry.set_text(current)
+    return combo
 
 
 def _category_combo(app, current="", extra=()):
@@ -396,7 +450,7 @@ def _manage_media_list(app, title, items, save_fn, edit_fn, play_label):
         parent=app,
         flags=Gtk.DialogFlags.MODAL,
     )
-    dialog.set_default_size(app._ui_s(680), app._ui_s(440))
+    dialog.set_default_size(app._ui_s(760), app._ui_s(440))
     dialog.add_button(app.tr("Fermer"), Gtk.ResponseType.CLOSE)
     app._style_app_dialog(dialog)
     area = dialog.get_content_area()
@@ -413,12 +467,13 @@ def _manage_media_list(app, title, items, save_fn, edit_fn, play_label):
     filter_combo.set_hexpand(True)
     filter_row.pack_start(filter_combo, True, True, 0)
 
-    store = Gtk.ListStore(str, str, str)
+    store = Gtk.ListStore(str, str, str, str)
     for item in items:
         store.append([
             item.get("name") or "",
             item.get("url") or "",
             item.get("category") or "",
+            item.get("country") or "",
         ])
 
     def _known_categories():
@@ -487,6 +542,11 @@ def _manage_media_list(app, title, items, save_fn, edit_fn, play_label):
     col.set_cell_data_func(renderer, _cat_cell)
     tree.append_column(col)
     renderer = Gtk.CellRendererText()
+    col = Gtk.TreeViewColumn(app.tr("Pays"), renderer, text=3)
+    col.set_expand(False)
+    col.set_min_width(app._ui_s(56))
+    tree.append_column(col)
+    renderer = Gtk.CellRendererText()
     col = Gtk.TreeViewColumn(app.tr("URL"), renderer, text=1)
     col.set_expand(True)
     tree.append_column(col)
@@ -499,16 +559,19 @@ def _manage_media_list(app, title, items, save_fn, edit_fn, play_label):
             cat = (row[2] or "").strip()
             if cat:
                 entry["category"] = cat
+            country = (row[3] or "").strip().upper()
+            if country:
+                entry["country"] = country
             rebuilt.append(entry)
         save_fn(rebuilt)
         _refill_filter()
 
     def on_add(*a):
-        result = edit_fn()
+        result = edit_fn(parent=dialog)
         if not result or not result[0] or not result[1]:
             return
-        name, url, cat = result
-        store.append([name, url, cat])
+        name, url, cat, country = result
+        store.append([name, url, cat, country])
         _sync()
 
     def on_edit(*a):
@@ -519,13 +582,15 @@ def _manage_media_list(app, title, items, save_fn, edit_fn, play_label):
         old_name = store[cit][0]
         old_url = store[cit][1]
         old_cat = store[cit][2]
-        result = edit_fn(old_name, old_url, old_cat)
+        old_country = store[cit][3]
+        result = edit_fn(old_name, old_url, old_cat, old_country, parent=dialog)
         if not result or not result[0] or not result[1]:
             return
-        name, url, cat = result
+        name, url, cat, country = result
         store[cit][0] = name
         store[cit][1] = url
         store[cit][2] = cat
+        store[cit][3] = country
         _sync()
 
     def on_remove(*a):
@@ -601,8 +666,8 @@ def manage_radios(app, *args):
         app.radios = items
         app.save_radios()
 
-    def _edit(name="", url="", category=""):
-        return app._radio_edit_dialog(name, url, category)
+    def _edit(name="", url="", category="", country="", parent=None):
+        return app._radio_edit_dialog(name, url, category, country, parent)
 
     _manage_media_list(
         app,
@@ -614,8 +679,8 @@ def manage_radios(app, *args):
     )
 
 
-def _radio_edit_dialog(app, name="", url="", category=""):
-    return _media_edit_dialog(app, app.tr("Radio"), name, url, category)
+def _radio_edit_dialog(app, name="", url="", category="", country="", parent=None):
+    return _media_edit_dialog(app, app.tr("Radio"), name, url, category, country, parent)
 
 
 def manage_tvs(app, *args):
@@ -623,8 +688,8 @@ def manage_tvs(app, *args):
         app.tvs = items
         app.save_tvs()
 
-    def _edit(name="", url="", category=""):
-        return app._tv_edit_dialog(name, url, category)
+    def _edit(name="", url="", category="", country="", parent=None):
+        return app._tv_edit_dialog(name, url, category, country, parent)
 
     _manage_media_list(
         app,
@@ -636,20 +701,24 @@ def manage_tvs(app, *args):
     )
 
 
-def _tv_edit_dialog(app, name="", url="", category=""):
-    return _media_edit_dialog(app, app.tr("TV"), name, url, category)
+def _tv_edit_dialog(app, name="", url="", category="", country="", parent=None):
+    return _media_edit_dialog(app, app.tr("TV"), name, url, category, country, parent)
 
 
-def _media_edit_dialog(app, title, name="", url="", category=""):
+def _media_edit_dialog(app, title, name="", url="", category="", country="", parent=None):
     d = Gtk.Dialog(
         title=title,
-        parent=app,
+        parent=parent or app,
         flags=Gtk.DialogFlags.MODAL,
     )
-    d.set_default_size(app._ui_s(460), app._ui_s(190))
+    d.set_default_size(app._ui_s(480), app._ui_s(280))
     d.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
     d.add_button(app.tr("Valider"), Gtk.ResponseType.OK)
     d.set_default_response(Gtk.ResponseType.OK)
+    try:
+        app._style_app_dialog(d)
+    except Exception:
+        pass
     area = d.get_content_area()
     area.set_border_width(12)
     grid = Gtk.Grid()
@@ -678,15 +747,28 @@ def _media_edit_dialog(app, title, name="", url="", category=""):
         pass
     combo = _category_combo(app, category, extra)
     grid.attach(combo, 1, 2, 1, 1)
+    grid.attach(Gtk.Label(label=app.tr("Pays :"), xalign=1), 0, 3, 1, 1)
+    extra_countries = []
+    try:
+        for seq in (getattr(app, "radios", None) or [], getattr(app, "tvs", None) or []):
+            for it in seq:
+                c = str(it.get("country") or "").strip().upper()
+                if c:
+                    extra_countries.append(c)
+    except Exception:
+        pass
+    country_combo = _country_combo(app, country, extra_countries)
+    grid.attach(country_combo, 1, 3, 1, 1)
     d.show_all()
     response = d.run()
     new_name = entry_name.get_text().strip()
     new_url = entry_url.get_text().strip()
     new_cat = _canonical_category(app, combo.get_child().get_text())
+    new_country = _canonical_country(app, country_combo.get_child().get_text())
     d.destroy()
     if response == Gtk.ResponseType.OK and new_name and new_url:
-        return new_name, new_url, new_cat
-    return None, None, ""
+        return new_name, new_url, new_cat, new_country
+    return None, None, "", ""
 
 
 def manage_bouquets(app, *args):
@@ -1302,7 +1384,7 @@ def show_metadata(app, filename):
     title, artist, album, year, duration, cover, technical = \
         app.get_metadata(filename, load_cover=False)
     dialog = Gtk.Dialog(
-        title=app.tr("Métadonnées — ") + (
+        title=app.tr("Informations — ") + (
             os.path.basename(filename)
             if not (is_cdda(filename) or is_stream(filename))
             else filename
@@ -1454,7 +1536,7 @@ def show_metadata(app, filename):
             app.save_metadata(filename, new_title, new_artist, new_album, new_year)
             app.refresh_file(filename)
             app.update_information(filename)
-            app.status_label.set_text(app.tr("Métadonnées enregistrées"))
+            app.status_label.set_text(app.tr("Informations enregistrées"))
         except Exception as e:
             error = Gtk.MessageDialog(
                 parent=app,
@@ -2901,7 +2983,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.5.13")
+    dialog.set_version("1.5.14")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )
