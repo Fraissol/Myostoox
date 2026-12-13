@@ -131,6 +131,9 @@ def save_state(app):
             "mini_banner_enabled": bool(getattr(app, "mini_banner_enabled", True)),
             "desktop_notifications": bool(getattr(app, "desktop_notifications", True)),
             "resume_enabled": bool(getattr(app, "resume_enabled", False)),
+            "remote_enabled": bool(getattr(app, "remote_enabled", False)),
+            "remote_token": str(getattr(app, "remote_token", "") or ""),
+            "remote_port": int(getattr(app, "remote_port", 8765) or 8765),
             "autostart_enabled": bool(getattr(app, "autostart_enabled", False)),
             "window_placement": str(getattr(app, "window_placement", "center") or "center"),
             "window_borders": bool(getattr(app, "window_borders", True)),
@@ -371,6 +374,15 @@ def _load_ui_prefs(app):
             )
         if "resume_enabled" in state:
             app.resume_enabled = bool(state.get("resume_enabled"))
+        if "remote_enabled" in state:
+            app.remote_enabled = bool(state.get("remote_enabled"))
+        if state.get("remote_token"):
+            app.remote_token = str(state.get("remote_token"))
+        if state.get("remote_port"):
+            try:
+                app.remote_port = int(state.get("remote_port"))
+            except Exception:
+                app.remote_port = 8765
         if "autostart_enabled" in state:
             app.autostart_enabled = bool(state.get("autostart_enabled"))
         if "window_placement" in state:

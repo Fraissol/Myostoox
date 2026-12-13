@@ -327,6 +327,10 @@ def show_menu(app, button):
         print("mode lecteur menu:", e, file=sys.stderr)
     menu.append(mode_lecteur_root)
     menu.append(Gtk.SeparatorMenuItem())
+    remote_item = Gtk.MenuItem(label=app.tr("Télécommande…"))
+    remote_item.connect("activate", app.show_remote_dialog)
+    menu.append(remote_item)
+    menu.append(Gtk.SeparatorMenuItem())
     audio_opts_root = Gtk.MenuItem(label=app.tr("Options audio"))
     try:
         audio_opts_root.set_submenu(app._build_audio_options_submenu())
