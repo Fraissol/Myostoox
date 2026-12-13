@@ -158,43 +158,47 @@ And it brings together music, videos, Internet radio, TV and M3U playlists, as w
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/Player_02.jpg" alt="TV" width="700">
+  <img src="screenshots/Player_02.jpg" alt="Transparency" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_14.jpg" alt="TV" width="700">
+  <img src="screenshots/Player_14.jpg" alt="Pure Video" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_03.jpg" alt="Full screen" width="700">
+  <img src="screenshots/Player_03.jpg" alt="Video" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_04.jpg" alt="Themes" width="700">
+  <img src="screenshots/Player_04.jpg" alt="Fullscreen" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_05.jpg" alt="Mini-player" width="700">
+  <img src="screenshots/Player_05.jpg" alt="Audio" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_07.jpg" alt="Bouquets" width="700">
+  <img src="screenshots/Player_07.jpg" alt="Nano-player" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_08.jpg" alt="Radios" width="700">
+  <img src="screenshots/Player_08.jpg" alt="Playlist" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_10.jpg" alt="Lyrics" width="700">
+  <img src="screenshots/Player_10.jpg" alt="Radios" width="700">
 </p>
 
 <p align="center">
-  <img src="screenshots/Player_11.jpg" alt="Lyrics" width="700">
+  <img src="screenshots/Player_11.jpg" alt="Spectrum" width="700">
 </p>
 
 <p align="center">
   <img src="screenshots/Player_09.jpg" alt="Lyrics" width="700">
+</p>
+
+<p align="center">
+  <img src="screenshots/Player_15.jpg" alt="Remote" width="40%">
 </p>
 
 
