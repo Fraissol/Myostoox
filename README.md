@@ -337,6 +337,7 @@ Myostoox/
     ├── radio_tv.py
     ├── recent.py
     ├── recording.py
+    ├── remote.py
     ├── resume.py
     ├── screensaver.py
     ├── scrobbler.py
@@ -378,6 +379,26 @@ Configuration: `~/.config/Myostoox/` (playlist, state, radios, themes…).<br>
   <img src="screenshots/Player_06.jpg" alt="Videos" width="700">
 </p>
 <br>
+
+---
+
+## Myostoox — Remote
+
+**Add Myostoox to your home screen**
+
+1. On the phone, open the remote link in the browser (same Wi-Fi).
+2. Open the browser menu (⋮ or ☰).
+3. Tap Add to Home screen, Add to desktop, or Install app.
+4. Confirm. The Myostoox icon appears on the home screen.
+
+
+If the icon does not appear (**Xiaomi**, **Redmi**, **POCO**, **MIUI** ...)
+
+1. Settings → Apps → Permissions → Other permissions → Home screen shortcuts.
+2. Allow it for your browser (Chrome or Mi Browser).
+3. Add the page again from the browser menu.
+
+Open the icon to launch the remote directly.
 
 ---
 
