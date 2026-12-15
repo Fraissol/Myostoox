@@ -302,7 +302,7 @@ def show_performance_dialog(app, *args):
         item.connect("toggled", _on_decoder, app, key)
         dec_box.pack_start(item, False, False, 0)
     box.pack_start(dec_box, False, False, 0)
-    hint = Gtk.Label(label=app.tr("Le décodeur sera pris en compte à la prochaine lecture."))
+    hint = Gtk.Label(label=app.tr("Le décodeur sera pris en compte au prochain démarrage."))
     hint.set_xalign(0)
     hint.set_line_wrap(True)
     try:
