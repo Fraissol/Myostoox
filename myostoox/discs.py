@@ -24,11 +24,26 @@ is_dvd = None
 is_bluray = None
 get_cdda_track_number = None
 
+
+def format_time(seconds):
+    """Repli identique à celui du module principal ; bind() le remplace."""
+    try:
+        seconds = max(0, int(seconds))
+    except Exception:
+        seconds = 0
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
+
+
 _MAIN_NAMES = (
     "is_cdda",
     "is_dvd",
     "is_bluray",
     "get_cdda_track_number",
+    "format_time",
 )
 
 

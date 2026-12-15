@@ -8,6 +8,7 @@ Les helpers du module principal sont injectés par bind(globals()).
 import base64
 import os
 import sys
+from collections import OrderedDict
 
 import gi
 for _ns, _ver in (("Gtk", "3.0"), ("GdkPixbuf", "2.0"), ("Gio", "2.0")):
@@ -19,9 +20,14 @@ from gi.repository import Gtk, GdkPixbuf, Gio, GLib
 
 
 trim_memory = None
+# Valeurs par défaut identiques à celles de Myostoox.py ; bind() les remplace.
+COVER_DECODE_MAX_PX = 256
+COVER_PIXBUF_CACHE_MAX = 24
 
 _MAIN_NAMES = (
     "trim_memory",
+    "COVER_DECODE_MAX_PX",
+    "COVER_PIXBUF_CACHE_MAX",
 )
 
 

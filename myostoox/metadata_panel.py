@@ -19,10 +19,31 @@ from gi.repository import Gtk, GLib
 
 METADATA_CACHE_MAX = None
 load_metadata = None
+# Classes mutagen : None si mutagen n'est pas installé (save_metadata le signale).
+MutagenFile = None
+ID3 = None
+ID3NoHeaderError = None
+TIT2 = None
+TPE1 = None
+TALB = None
+TDRC = None
+FLAC = None
+OggOpus = None
+MP4 = None
 
 _MAIN_NAMES = (
     "METADATA_CACHE_MAX",
     "load_metadata",
+    "MutagenFile",
+    "ID3",
+    "ID3NoHeaderError",
+    "TIT2",
+    "TPE1",
+    "TALB",
+    "TDRC",
+    "FLAC",
+    "OggOpus",
+    "MP4",
 )
 
 

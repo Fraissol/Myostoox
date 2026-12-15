@@ -21,9 +21,16 @@ from gi.repository import GLib, Gst
 APP_NAME = None
 is_stream = None
 
+
+def path_to_uri(path):
+    """Repli identique à celui du module principal ; bind() le remplace."""
+    return GLib.filename_to_uri(os.path.abspath(path), None)
+
+
 _MAIN_NAMES = (
     "APP_NAME",
     "is_stream",
+    "path_to_uri",
 )
 
 
