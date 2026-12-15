@@ -550,7 +550,7 @@ def _install_sub_restart_watch(app):
                 app._sub_burn_sticky = path  # le burn reste voulu pour ce fichier
             need = _hdr_burn_needed(app)
             built = bool(getattr(app, "_sink_burn_built", False))
-            if need and not built and st["tries"] < 1 and not custom:
+            if need and not built and st["tries"] < 1:
                 st["tries"] += 1
                 st["t0"] = now_t
                 st["dumped"] = False
@@ -925,10 +925,11 @@ def _configure_raw_video_sink(app, sink):
 
 
 def _should_downscale_for_display(app, half_res_flag=True):
-    """Downscale CPU (<=1920) : uniquement pour une vidéo haute (4K) en HDR
-    quand les sous-titres doivent être brûlés (le burn se fait en mémoire
-    système : autant le faire sur moins de pixels). SDR : jamais (méta +
-    zéro-copie). Env : MYOSTOOX_FORCE_HALF_RES=1 / MYOSTOOX_DISABLE_HALF_RES=1."""
+    """Downscale seulement pour un 4K haut en burn (playbin).
+
+    Le burn pleine taille recopie tout le P010 : fluide en 1600p, saccadé
+    en 2076p. On réduit alors les deux dimensions (pas seulement la largeur).
+    MYOSTOOX_DISABLE_HALF_RES=1 le coupe, MYOSTOOX_FORCE_HALF_RES=1 le force."""
     if not half_res_flag:
         return False
     if os.environ.get("MYOSTOOX_DISABLE_HALF_RES", "").strip().lower() in (
@@ -947,13 +948,12 @@ def _should_downscale_for_display(app, half_res_flag=True):
     dims = getattr(app, "_current_video_dims", None)
     try:
         if dims is not None and len(dims) >= 2:
-            w = int(dims[0] or 0)
             h = int(dims[1] or 0)
-            if h > 0 and w > 0 and h < 2000:
+            if h and h < 2000:
                 return False
     except Exception:
         pass
-    return True  # dimensions inconnues ou vidéo haute
+    return True
 
 
 def _install_stall_watch(app):
@@ -1129,7 +1129,7 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
                 except Exception:
                     pass
                 capsfilter.set_property(
-                    "caps", Gst.Caps.from_string("video/x-raw,width=(int)[1,1920]")
+                    "caps", Gst.Caps.from_string("video/x-raw,width=(int)[1,1920],height=(int)[1,1080]")
                 )
                 chain.extend([scale, capsfilter])
                 try:
@@ -1227,6 +1227,7 @@ def _link_overlay_to_sink(app, pipe, overlay, sink):
     if (
         os.environ.get("MYOSTOOX_SUB_BURN", "1").strip() == "0"
         or not getattr(app, "_video_sink_has_tonemap", False)
+        or not _hdr_burn_needed(app)
     ):
         return direct()
     cf = Gst.ElementFactory.make("capsfilter", "mkv-subov-burn")
@@ -1550,10 +1551,10 @@ def _build_mkv_pipeline(app, filepath, force_software=False):
         mode = perf_mode
         if mode == "hardware":
             for dec_name, post_name in (
-                ("nvh265dec", None),
-                ("nvv4l2decoder", None),
                 ("vah265dec", "vapostproc"),
                 ("vaapih265dec", "vaapipostproc"),
+                ("nvh265dec", None),
+                ("nvv4l2decoder", None),
                 ("vulkanh265dec", None),
                 ("qsvh265dec", None),
                 ("v4l2h265dec", None),
@@ -1577,10 +1578,10 @@ def _build_mkv_pipeline(app, filepath, force_software=False):
         mode = perf_mode
         if mode == "hardware":
             for dec_name, post_name in (
-                ("nvh264dec", None),
-                ("nvv4l2decoder", None),
                 ("vah264dec", "vapostproc"),
                 ("vaapih264dec", "vaapipostproc"),
+                ("nvh264dec", None),
+                ("nvv4l2decoder", None),
                 ("vulkanh264dec", None),
                 ("qsvh264dec", None),
                 ("v4l2h264dec", None),

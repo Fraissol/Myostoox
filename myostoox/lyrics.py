@@ -32,10 +32,16 @@ except Exception:
 
 is_pure_audio_file = None
 load_lyrics_for_file = None
+is_dvd = None
+is_bluray = None
+is_stream = None
 
 _MAIN_NAMES = (
     "is_pure_audio_file",
     "load_lyrics_for_file",
+    "is_dvd",
+    "is_bluray",
+    "is_stream",
 )
 
 
@@ -75,10 +81,11 @@ def _hide_lyrics_display(app):
         path
         and (
             is_video_file(path)
-            or is_dvd(path)
-            or is_bluray(path)
+            or (is_dvd(path) if callable(is_dvd) else False)
+            or (is_bluray(path) if callable(is_bluray) else False)
             or (
-                is_stream(path)
+                callable(is_stream)
+                and is_stream(path)
                 and (
                     getattr(app, "bouquet_active", False)
                     or getattr(app, "_prefer_video", False)
