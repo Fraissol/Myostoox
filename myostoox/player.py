@@ -940,6 +940,14 @@ def _should_downscale_for_display(app, half_res_flag=True):
         "1", "true", "yes", "on"
     ):
         return True
+    pref = getattr(app, "half_res_pref", "auto")
+    if pref == "off":
+        return False
+    if pref == "on":
+        try:
+            return bool(hdr_tonemap_wanted(app) and _hdr_burn_needed(app))
+        except Exception:
+            return False
     try:
         if not hdr_tonemap_wanted(app) or not _hdr_burn_needed(app):
             return False

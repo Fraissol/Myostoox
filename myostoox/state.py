@@ -125,6 +125,8 @@ def save_state(app):
             "performance_mode": getattr(
                 app, "performance_mode", "hardware"
             ),
+            "decoder_pref": getattr(app, "decoder_pref", "auto"),
+            "half_res_pref": getattr(app, "half_res_pref", "auto"),
             "theme": getattr(app, "theme_name", "sombre"),
             "lyrics_enabled": bool(getattr(app, "lyrics_enabled", False)),
             "mini_player_mode": bool(getattr(app, "mini_player_mode", False)),
@@ -210,6 +212,13 @@ def restore_state(app):
         app.hdr_tonemap_enabled = bool(state.get("hdr_tonemap_enabled", True)) if state else True
     except Exception:
         app.hdr_tonemap_enabled = True
+    if state:
+        pref = state.get("decoder_pref")
+        if pref in ("auto", "vaapi", "nvidia", "software"):
+            app.decoder_pref = pref
+        half = state.get("half_res_pref")
+        if half in ("auto", "on", "off"):
+            app.half_res_pref = half
     if not state: return
     volume = state.get("volume")
     if isinstance(volume, (int, float)):

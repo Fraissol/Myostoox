@@ -357,30 +357,8 @@ def show_menu(app, button):
             menu.append(appearance_item)
     except Exception as e:
         print("appearance menu:", e, file=sys.stderr)
-    perf_menu = Gtk.Menu()
-    perf_item = Gtk.MenuItem(label=app.tr("Performances"))
-    perf_item.set_submenu(perf_menu)
-    perf_group = None
-    for mode, label_key in (
-        ("software", "Logiciel"),
-        ("hardware", "Matériel"),
-    ):
-        item = Gtk.RadioMenuItem.new_with_label_from_widget(
-            perf_group, app.tr(label_key)
-        )
-        item.set_active(
-            mode == getattr(app, "performance_mode", "hardware")
-        )
-        if perf_group is None:
-            perf_group = item
-        item.connect("toggled", app._performance_menu_toggled, mode)
-        perf_menu.append(item)
-    perf_menu.append(Gtk.SeparatorMenuItem())
-    hdr_item = Gtk.CheckMenuItem(label=app.tr("Tone mapping HDR"))
-    hdr_item.set_active(getattr(app, "hdr_tonemap_enabled", True))
-    hdr_item.connect("toggled", app._on_hdr_tonemap_toggled)
-    perf_menu.append(hdr_item)
-    app.hdr_tonemap_item = hdr_item  # référence : exclusion mutuelle avec la colorimétrie
+    perf_item = Gtk.MenuItem(label=app.tr("Performances…"))
+    perf_item.connect("activate", app.show_performance_dialog)
     menu.append(perf_item)
     menu.append(Gtk.SeparatorMenuItem())
     prefs_menu = Gtk.Menu()
