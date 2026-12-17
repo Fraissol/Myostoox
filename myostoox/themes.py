@@ -927,12 +927,14 @@ border: {s(1)}px solid {p['btn_border']};
 }}
 menuitem, .menuitem {{
 color: {p['menu_fg']};
-background-color:transparent;
+background-color: transparent;
 }}
-menuitem label, menuitem * {{
+menuitem label {{
 color: {p['menu_fg']};
+background-color: transparent;
+background-image: none;
 }}
-menuitem:hover, menuitem:selected, menuitem:hover label {{
+menuitem:hover, menuitem:hover label {{
 background-color: {p.get('menu_hover', p['btn_hover'])};
 color: {p['window_fg']};
 }}
@@ -969,18 +971,18 @@ window.app-dialog,
 dialog.app-dialog {{
 background-color: {p['window_bg']};
 background: {p['window_bg']};
-color: {p['window_fg']};
+color: {p['menu_fg']};
 border: {s(1)}px solid {p['topbar_border']};
 }}
 .app-dialog {{
 background-color: {p['window_bg']};
-color: {p['window_fg']};
+color: {p['menu_fg']};
 }}
 .app-dialog box,
 .app-dialog grid,
 .app-dialog viewport {{
 background-color: {p['window_bg']};
-color: {p['window_fg']};
+color: {p['menu_fg']};
 }}
 .app-dialog-header {{
 background-color: {p['topbar_bg']};
@@ -1011,7 +1013,7 @@ background-color: {p['btn_active_bg']};
 color: {p['tree_sel_fg']};
 }}
 .app-dialog label {{
-color: {p['window_fg']};
+color: {p['menu_fg']};
 }}
 .app-dialog entry {{
 background-color: {p['tree_bg']};

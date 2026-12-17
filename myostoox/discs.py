@@ -177,6 +177,10 @@ def add_cd(app, *args):
                 "gstreamer1.0-plugins-ugly + libcdio sont installés."
             )
         )
+        try:
+            app._style_app_dialog(dialog)
+        except Exception:
+            pass
         dialog.run()
         dialog.destroy()
         app.status_label.set_text(app.tr("Prêt"))
@@ -266,6 +270,10 @@ def add_dvd(app, *args):
                 "gstreamer1.0-plugins-ugly + libdvdread sont installés."
             )
         )
+        try:
+            app._style_app_dialog(dialog)
+        except Exception:
+            pass
         dialog.run()
         dialog.destroy()
         app.status_label.set_text(app.tr("Prêt"))
@@ -355,6 +363,10 @@ def add_bluray(app, *args):
                 "libbluray) est installé."
             )
         )
+        try:
+            app._style_app_dialog(dialog)
+        except Exception:
+            pass
         dialog.run()
         dialog.destroy()
         app.status_label.set_text(app.tr("Prêt"))
@@ -368,6 +380,10 @@ def add_bluray(app, *args):
             buttons=Gtk.ButtonsType.OK,
             text=app.tr("Aucun Blu-Ray détecté"),
         )
+        try:
+            app._style_app_dialog(dialog)
+        except Exception:
+            pass
         dialog.run()
         dialog.destroy()
         app.status_label.set_text(app.tr("Prêt"))

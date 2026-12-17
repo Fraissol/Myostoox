@@ -90,11 +90,49 @@ def _cat_text(app, raw):
     return raw
 
 
+
+
+def _clear_item_label_bg(app, item):
+    """Fond transparent et couleur du menu sur le label d'une entrée."""
+    try:
+        from myostoox.themes import THEME_PALETTES
+        pal = THEME_PALETTES.get(getattr(app, "theme_name", "sombre"))
+    except Exception:
+        pal = None
+    if not pal:
+        return
+    fg = pal.get("menu_fg", "#ffffff")
+    css = (
+        "label { background-color: transparent; background-image: none; color: %s; }"
+    ) % fg
+    try:
+        prov = Gtk.CssProvider()
+        prov.load_from_data(css.encode("utf-8"))
+    except Exception:
+        return
+    def _walk(w):
+        if isinstance(w, Gtk.Label):
+            try:
+                w.get_style_context().add_provider(
+                    prov, Gtk.STYLE_PROVIDER_PRIORITY_USER
+                )
+            except Exception:
+                pass
+        if hasattr(w, "get_children"):
+            for c in w.get_children():
+                _walk(c)
+    try:
+        _walk(item)
+    except Exception:
+        pass
+
+
 def _media_row_item(app, entry, on_play, cat_chars):
     item = Gtk.MenuItem()
     box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
     box.set_hexpand(True)
-    name = Gtk.Label(label=entry.get("name") or "")
+    name = Gtk.Label()
+    name.set_markup("<b>" + GLib.markup_escape_text(entry.get("name") or "") + "</b>")
     name.set_xalign(0)
     name.set_hexpand(True)
     name.set_ellipsize(Pango.EllipsizeMode.END)
@@ -119,6 +157,26 @@ def _media_row_item(app, entry, on_play, cat_chars):
         pass
     box.pack_end(cat, False, False, 0)
     item.add(box)
+    try:
+        pal = None
+        try:
+            from myostoox.themes import THEME_PALETTES
+            pal = THEME_PALETTES.get(getattr(app, "theme_name", "sombre"))
+        except Exception:
+            pal = None
+        if pal:
+            fg = pal.get("menu_fg", "#ffffff")
+            css = (
+                "label { background-color: transparent; background-image: none; color: %s; }"
+            ) % fg
+            prov = Gtk.CssProvider()
+            prov.load_from_data(css.encode("utf-8"))
+            for w in (name, code, cat):
+                w.get_style_context().add_provider(
+                    prov, Gtk.STYLE_PROVIDER_PRIORITY_USER
+                )
+    except Exception:
+        pass
     item.connect("activate", lambda *_a, e=entry: on_play(e))
     return item
 
@@ -221,6 +279,13 @@ def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, fi
     _apply(current)
     submenu.show_all()
     _apply(current)
+    try:
+        for child in submenu.get_children():
+            _clear_item_label_bg(app, child)
+        for child in cat_menu.get_children():
+            _clear_item_label_bg(app, child)
+    except Exception:
+        pass
 
 
 
@@ -259,7 +324,11 @@ def show_menu(app, button):
     bouquets_item.set_submenu(bouquets_menu)
     if app.bouquets:
         for bouquet in app.bouquets:
-            item = Gtk.MenuItem(label=bouquet["name"])
+            item = Gtk.MenuItem()
+            blabel = Gtk.Label()
+            blabel.set_markup("<b>" + GLib.markup_escape_text(bouquet.get("name") or "") + "</b>")
+            blabel.set_xalign(0)
+            item.add(blabel)
             item.connect(
                 "activate",
                 lambda w, u=bouquet["url"]: app.load_bouquet(u),
@@ -503,6 +572,19 @@ def show_menu(app, button):
             except Exception: pass
         return False
     menu.connect("deactivate", _on_deact)
+    def _style_tree(m):
+        try:
+            for child in m.get_children():
+                _clear_item_label_bg(app, child)
+                sub = child.get_submenu() if hasattr(child, "get_submenu") else None
+                if sub is not None:
+                    _style_tree(sub)
+        except Exception:
+            pass
+    try:
+        _style_tree(menu)
+    except Exception:
+        pass
     menu.show_all()
     try:
         if button is not None:

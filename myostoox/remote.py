@@ -482,6 +482,23 @@ def _cover_png(app):
         return None
 
 
+def _in_playlist(app, path):
+    """True si path est une entrée de la playlist."""
+    try:
+        it = app.playlist.get_iter_first()
+        while it is not None:
+            if app.playlist[it][app.COL_PATH] == path:
+                return True
+            it = app.playlist.iter_next(it)
+    except Exception:
+        pass
+    return False
+
+
+def _in_urls(items, url):
+    return bool(url) and any((i.get("url") or "") == url for i in (items or []))
+
+
 def _dispatch(app, op, args):
     def _run():
         try:
@@ -490,7 +507,10 @@ def _dispatch(app, op, args):
             elif op == "play":
                 path = args.get("path")
                 if path:
-                    app.play_file(path)
+                    if _in_playlist(app, path):
+                        app.play_file(path)
+                    else:
+                        print("remote cmd: lecture refusée (hors playlist)")
                 elif getattr(app, "is_paused", False):
                     app.toggle_pause()
             elif op == "pause":
@@ -519,11 +539,20 @@ def _dispatch(app, op, args):
             elif op == "mute":
                 app.toggle_mute()
             elif op == "radio":
-                app.play_radio(args.get("url") or "")
+                if _in_urls(getattr(app, "radios", None), args.get("url")):
+                    app.play_radio(args.get("url"))
+                else:
+                    print("remote cmd: radio refusée (hors liste)")
             elif op == "tv":
-                app.play_tv(args.get("url") or "", args.get("name"))
+                if _in_urls(getattr(app, "tvs", None), args.get("url")):
+                    app.play_tv(args.get("url"), args.get("name"))
+                else:
+                    print("remote cmd: TV refusée (hors liste)")
             elif op == "bouquet":
-                app.load_bouquet(args.get("url") or "")
+                if _in_urls(getattr(app, "bouquets", None), args.get("url")):
+                    app.load_bouquet(args.get("url"))
+                else:
+                    print("remote cmd: bouquet refusé (hors liste)")
             elif op == "leave_bouquet":
                 app.dismiss_bouquet_playlist()
             elif op == "audio":
@@ -587,6 +616,7 @@ _MANIFEST = json.dumps({
 
 
 class _Handler(BaseHTTPRequestHandler):
+    timeout = 10
     app = None
 
     def log_message(self, fmt, *args):
@@ -672,7 +702,17 @@ class _Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path != "/api/cmd":
             self._send(404, "Not found")
             return
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._send(400, "Bad Request")
+            return
+        if length < 0:
+            self._send(400, "Bad Request")
+            return
+        if length > _MAX_BODY:
+            self._send(413, "Payload Too Large")
+            return
         raw = self.rfile.read(length) if length else b"{}"
         try:
             data = json.loads(raw.decode("utf-8") or "{}")
@@ -683,6 +723,31 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 _AUTH_FAILS = {}
+_MAX_BODY = 64 * 1024
+
+
+class _BoundedServer(ThreadingHTTPServer):
+    """Limite le nombre de connexions simultanées."""
+    daemon_threads = True
+    max_connections = 32
+
+    def __init__(self, *args, **kwargs):
+        self._slots = threading.BoundedSemaphore(self.max_connections)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
 _MEDIA_EXT = {
     ".mp3", ".ogg", ".oga", ".opus", ".flac", ".wav", ".aac", ".m4a",
     ".mp4", ".mkv", ".avi", ".mpeg", ".mpg", ".webm", ".mov", ".m4v",
@@ -799,7 +864,7 @@ def start_remote(app):
     port = int(getattr(app, "remote_port", DEFAULT_PORT) or DEFAULT_PORT)
     _Handler.app = app
     try:
-        server = ThreadingHTTPServer(("0.0.0.0", port), _Handler)
+        server = _BoundedServer(("0.0.0.0", port), _Handler)
     except Exception as exc:
         print("remote server:", exc)
         app._remote_error = str(exc)

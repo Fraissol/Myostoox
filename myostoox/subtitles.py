@@ -399,8 +399,14 @@ def _discover_audio_track_labels(app, filepath):
 
 def _disable_all_subtitles(app):
     """Coupe sous-titres intégrés, externes et overlay (playbin + custom)."""
+    try:
+        print("disable subs: custom=%s" % (getattr(app, "_custom_pipeline", None) is not None), file=sys.stderr)
+    except Exception:
+        pass
     app.subtitles_enabled = False
     app.current_subtitle_index = -1
+    app._preferred_custom_sub_index = -1
+    app._preferred_ext_sub_path = None
     if app._custom_pipeline is not None:
         try:
             app._set_custom_subtitle_active(-1)
@@ -410,11 +416,21 @@ def _disable_all_subtitles(app):
             ov = getattr(app, "_custom_sub_overlay", None)
             if ov is not None:
                 try:
+                    ov._myostoox_sub_muted = True
+                except Exception:
+                    pass
+                try:
                     ov.set_property("silent", True)
                 except Exception:
                     pass
                 try:
-                    ov.set_property("text", "")
+                    if ov.find_property("text") is not None:
+                        ov.set_property("text", "")
+                except Exception:
+                    pass
+                try:
+                    if ov.find_property("wait-text") is not None:
+                        ov.set_property("wait-text", False)
                 except Exception:
                     pass
         except Exception:
@@ -429,6 +445,16 @@ def _disable_all_subtitles(app):
     else:
         try:
             app.player.set_property("current-text", -1)
+        except Exception:
+            pass
+        try:
+            # Some GStreamer builds keep the text track alive on MKV unless
+            # the TEXT flag is cleared. Restore it on the next selection.
+            flags = app.player.get_property("flags")
+            TEXT = 1 << 2
+            if flags & TEXT:
+                app.player.set_property("flags", flags & ~TEXT)
+                app._text_flag_cleared = True
         except Exception:
             pass
         try:
@@ -698,10 +724,12 @@ def _set_subtitle_track_impl(app, track_list_index):
                     and getattr(app, "_custom_ext_sub_src", None) is None
                 ):
                     if ov is not None:
+                        ov._myostoox_sub_muted = False
                         ov.set_property("silent", False)
                 else:
                     app._set_custom_subtitle_active(pad_idx)
                     if ov is not None:
+                        ov._myostoox_sub_muted = False
                         ov.set_property("silent", False)
             except Exception as e:
                 print("custom sub select:", e, file=sys.stderr)
@@ -727,6 +755,13 @@ def _set_subtitle_track_impl(app, track_list_index):
                 except Exception:
                     pass
             try:
+                if getattr(app, "_text_flag_cleared", False):
+                    try:
+                        flags = app.player.get_property("flags")
+                        app.player.set_property("flags", flags | (1 << 2))
+                        app._text_flag_cleared = False
+                    except Exception:
+                        pass
                 app.player.set_property(
                     "current-text", int(track["index"])
                 )

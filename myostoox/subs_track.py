@@ -583,14 +583,37 @@ def _set_custom_subtitle_active(app, pad_index):
     if pad_index < 0:
         app._custom_sub_muted = True
         app._custom_subtitle_index = -1
+        app._preferred_custom_sub_index = -1
+        pipe = getattr(app, "_custom_pipeline", None)
+        was_playing = bool(getattr(app, "is_playing", False)) and not bool(getattr(app, "is_paused", False))
+        try:
+            if pipe is not None:
+                pipe.set_state(Gst.State.PAUSED)
+                pipe.get_state(int(400 * Gst.MSECOND))
+        except Exception:
+            pass
         _unlink_all()
         try: app._unlink_custom_text_sink()
         except Exception: pass
         app._active_external_sub_path = None
         try:
             if overlay is not None:
+                overlay._myostoox_sub_muted = True
                 overlay.set_property("silent", True)
+                if overlay.find_property("text") is not None:
+                    overlay.set_property("text", "")
+                if overlay.find_property("wait-text") is not None:
+                    overlay.set_property("wait-text", False)
         except Exception: pass
+        try:
+            app._flush_pipeline_at_position(pipe)
+        except Exception:
+            pass
+        try:
+            if was_playing and pipe is not None:
+                pipe.set_state(Gst.State.PLAYING)
+        except Exception:
+            pass
         return
     if pad_index >= len(pads): return
     entry = pads[pad_index]
@@ -611,6 +634,7 @@ def _set_custom_subtitle_active(app, pad_index):
             app._active_external_sub_path = None
         try:
             if overlay is not None:
+                overlay._myostoox_sub_muted = False
                 overlay.set_property("silent", False)
         except Exception: pass
         _unlink_all()

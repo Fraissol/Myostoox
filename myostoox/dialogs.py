@@ -1229,6 +1229,10 @@ def open_stream_url(app, *args):
     dialog.set_default_size(app._ui_s(520), app._ui_s(120))
     dialog.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
     dialog.add_button(app.tr("Écouter"), Gtk.ResponseType.OK)
+    try:
+        app._style_app_dialog(dialog)
+    except Exception:
+        pass
     area = dialog.get_content_area()
     area.set_border_width(12)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1257,6 +1261,10 @@ def open_stream_url(app, *args):
         error.format_secondary_text(
             app.tr("L'adresse doit commencer par http://, https://, mms:// ou rtsp://")
         )
+        try:
+            app._style_app_dialog(error)
+        except Exception:
+            pass
         error.run()
         error.destroy()
         return
@@ -1395,6 +1403,10 @@ def show_metadata(app, filename):
     dialog.set_default_size(app._ui_s(650), app._ui_s(500))
     dialog.add_button(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL)
     dialog.add_button(app.tr("Enregistrer"), Gtk.ResponseType.OK)
+    try:
+        app._style_app_dialog(dialog)
+    except Exception:
+        pass
     area = dialog.get_content_area()
     area.set_border_width(15)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -1546,6 +1558,10 @@ def show_metadata(app, filename):
                 text=app.tr("Impossible d'enregistrer les métadonnées.")
             )
             error.format_secondary_text(str(e))
+            try:
+                app._style_app_dialog(error)
+            except Exception:
+                pass
             error.run()
             error.destroy()
     dialog.destroy()
@@ -2983,7 +2999,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.6.0")
+    dialog.set_version("1.6.6")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )
