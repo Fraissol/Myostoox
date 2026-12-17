@@ -114,19 +114,31 @@ def save_eq_presets(app):
 
 
 def apply_eq_preset(app, *args):
-    if app.eq_preset_combo is None or app.equalizer is None: return
-    idx = app.eq_preset_combo.get_active()
+    if app.equalizer is None: return
+    combo = getattr(app, "eq_preset_combo", None)
+    if combo is None: return
+    idx = combo.get_active()
     if idx < 0 or idx >= len(app.eq_presets): return
     gains = app.eq_presets[idx]["gains"]
     for i in range(EQ_BANDS):
         try:
             gain = max(EQ_MIN_DB, min(EQ_MAX_DB, float(gains[i])))
-            app.equalizer.set_property(f"band{i}", gain)
+        except Exception:
+            continue
+        try:
+            app.equalizer.set_property("band%d" % i, gain)
+        except Exception:
+            pass
+        try:
             if i < len(app.eq_scales):
                 app.eq_scales[i].set_value(gain)
-        except Exception: pass
+        except Exception:
+            pass
     app.eq_muted = False
-    app.status_label.set_text(app.tr("Préréglage appliqué"))
+    try:
+        app.status_label.set_text(app.tr("Préréglage appliqué"))
+    except Exception:
+        pass
 
 
 def save_eq_preset(app, *args):

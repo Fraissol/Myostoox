@@ -1888,10 +1888,10 @@ def show_equalizer(app, *args):
     app.eq_preset_combo.set_hexpand(True)
     for preset in app.eq_presets:
         app.eq_preset_combo.append_text(app.tr(preset["name"]))
+    if app.eq_presets:
+        app.eq_preset_combo.set_active(0)
+    app.eq_preset_combo.connect("changed", app.apply_eq_preset)
     presets_box.pack_start(app.eq_preset_combo, True, True, 0)
-    apply_preset_btn = Gtk.Button(label=app.tr("Appliquer"))
-    apply_preset_btn.connect("clicked", app.apply_eq_preset)
-    presets_box.pack_start(apply_preset_btn, False, False, 0)
     save_preset_btn = Gtk.Button(label=app.tr("Enregistrer"))
     save_preset_btn.connect("clicked", app.save_eq_preset)
     presets_box.pack_start(save_preset_btn, False, False, 0)
@@ -2999,7 +2999,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.6.6")
+    dialog.set_version("1.6.7")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )

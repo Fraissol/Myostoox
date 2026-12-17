@@ -271,8 +271,8 @@ def _build_fullscreen_controls(app):
             "media-playlist-consecutive",
         ),
         "☰",
-        lambda *a: app._fs_return_to_playlist_mode(),
-        app.tr("Revenir au mode avec playlist"),
+        lambda *a: app._fs_popup_osd_menu(),
+        app.tr("Menu"),
     )
     bar.pack_start(app.fs_playlist_btn, False, False, 0)
 
@@ -471,7 +471,7 @@ def _fs_retranslate_controls(app):
         ("fs_audio_btn", "Pistes audio"),
         ("fs_subs_btn", "Sous-titres"),
         ("fs_full_btn", "Plein écran"),
-        ("fs_playlist_btn", "Revenir au mode avec playlist"),
+        ("fs_playlist_btn", "Menu"),
     )
     for attr, key in pairs:
         w = getattr(app, attr, None)
@@ -1360,7 +1360,7 @@ def _fs_update_video_buttons(app):
             b.set_tooltip_text(app.tr("Sous-titres"))
         b = getattr(app, "fs_playlist_btn", None)
         if b is not None:
-            b.set_tooltip_text(app.tr("Revenir au mode avec playlist"))
+            b.set_tooltip_text(app.tr("Menu"))
         b = getattr(app, "fs_full_btn", None)
         if b is not None:
             fs = bool(getattr(app, "is_fullscreen", False))
@@ -1461,6 +1461,22 @@ def _fs_return_to_playlist_mode(app, *args):
         app.status_label.set_text(app.tr("Mode playlist"))
     except Exception:
         pass
+
+
+def _fs_popup_osd_menu(app, *args):
+    menu = Gtk.Menu()
+    open_item = Gtk.MenuItem(label=app.tr("Ouvrir un fichier"))
+    open_item.connect("activate", lambda *a: app.add_files())
+    menu.append(open_item)
+    back_item = Gtk.MenuItem(label=app.tr("Revenir au mode avec playlist"))
+    back_item.connect("activate", lambda *a: app._fs_return_to_playlist_mode())
+    menu.append(back_item)
+    menu.append(Gtk.SeparatorMenuItem())
+    quit_item = Gtk.MenuItem(label=app.tr("Quitter"))
+    quit_item.connect("activate", lambda *a: app.close())
+    menu.append(quit_item)
+    menu.show_all()
+    app._fs_popup_menu_above(menu, getattr(app, "fs_playlist_btn", app))
 
 
 def _fs_popup_audio_menu(app, *args):
