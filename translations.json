@@ -577,7 +577,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "El decodificador se aplica en la próxima reproducción.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Reduce un 4K alto con subtítulos para limitar los tirones.",
     "Tone mapping HDR": "Tone mapping HDR",
-    "Le décodeur sera pris en compte au prochain démarrage.": "El decodificador se aplica en el próximo inicio."
+    "Le décodeur sera pris en compte au prochain démarrage.": "El decodificador se aplica en el próximo inicio.",
+    "Menu": "Menú",
+    "Ouvrir un fichier": "Abrir un archivo"
   },
   "Deutsch": {
     "  (actif)": "  (aktiv)",
@@ -1157,7 +1159,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "Der Decoder gilt ab der nächsten Wiedergabe.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Verkleinert ein hohes 4K mit Untertiteln, um Ruckler zu begrenzen.",
     "Tone mapping HDR": "HDR-Tone-Mapping",
-    "Le décodeur sera pris en compte au prochain démarrage.": "Der Decoder gilt ab dem nächsten Start."
+    "Le décodeur sera pris en compte au prochain démarrage.": "Der Decoder gilt ab dem nächsten Start.",
+    "Menu": "Menü",
+    "Ouvrir un fichier": "Datei öffnen"
   },
   "English": {
     "  (actif)": "  (active)",
@@ -1737,7 +1741,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "The decoder applies on the next playback.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Scales a tall 4K with subtitles to limit stutter.",
     "Tone mapping HDR": "HDR tone mapping",
-    "Le décodeur sera pris en compte au prochain démarrage.": "The decoder applies on the next start."
+    "Le décodeur sera pris en compte au prochain démarrage.": "The decoder applies on the next start.",
+    "Menu": "Menu",
+    "Ouvrir un fichier": "Open a file"
   },
   "Italiano": {
     "  (actif)": "  (attivo)",
@@ -2319,7 +2325,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "Il decodificatore vale dalla prossima riproduzione.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Riduce un 4K alto con sottotitoli per limitare i salti.",
     "Tone mapping HDR": "Tone mapping HDR",
-    "Le décodeur sera pris en compte au prochain démarrage.": "Il decodificatore vale dal prossimo avvio."
+    "Le décodeur sera pris en compte au prochain démarrage.": "Il decodificatore vale dal prossimo avvio.",
+    "Menu": "Menu",
+    "Ouvrir un fichier": "Apri un file"
   },
   "Nederlands": {
     "  (actif)": "  (active)",
@@ -2899,7 +2907,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "De decoder geldt bij de volgende weergave.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Verkleint een hoge 4K met ondertitels om haperen te beperken.",
     "Tone mapping HDR": "HDR-tone-mapping",
-    "Le décodeur sera pris en compte au prochain démarrage.": "De decoder geldt bij de volgende start."
+    "Le décodeur sera pris en compte au prochain démarrage.": "De decoder geldt bij de volgende start.",
+    "Menu": "Menu",
+    "Ouvrir un fichier": "Bestand openen"
   },
   "Polski": {
     "  (actif)": "  (active)",
@@ -3479,7 +3489,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "Dekoder zadziała przy następnym odtwarzaniu.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Zmniejsza wysokie 4K z napisami, by ograniczyć przycięcia.",
     "Tone mapping HDR": "Mapowanie tonów HDR",
-    "Le décodeur sera pris en compte au prochain démarrage.": "Dekoder zadziała przy następnym uruchomieniu."
+    "Le décodeur sera pris en compte au prochain démarrage.": "Dekoder zadziała przy następnym uruchomieniu.",
+    "Menu": "Menu",
+    "Ouvrir un fichier": "Otwórz plik"
   },
   "Português": {
     "  (actif)": "  (active)",
@@ -4059,7 +4071,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "O descodificador aplica-se na próxima reprodução.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Reduz um 4K alto com legendas para limitar os soluços.",
     "Tone mapping HDR": "Mapeamento de tons HDR",
-    "Le décodeur sera pris en compte au prochain démarrage.": "O descodificador aplica-se no próximo arranque."
+    "Le décodeur sera pris en compte au prochain démarrage.": "O descodificador aplica-se no próximo arranque.",
+    "Menu": "Menu",
+    "Ouvrir un fichier": "Abrir um ficheiro"
   },
   "Svenska": {
     "  (actif)": "  (active)",
@@ -4639,7 +4653,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "Avkodaren gäller vid nästa uppspelning.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Skalar ner en hög 4K med undertexter för att begränsa hack.",
     "Tone mapping HDR": "HDR-tonemapping",
-    "Le décodeur sera pris en compte au prochain démarrage.": "Avkodaren gäller vid nästa start."
+    "Le décodeur sera pris en compte au prochain démarrage.": "Avkodaren gäller vid nästa start.",
+    "Menu": "Meny",
+    "Ouvrir un fichier": "Öppna en fil"
   },
   "Русский": {
     "  (actif)": "  (active)",
@@ -5219,7 +5235,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "Декодер применится при следующем воспроизведении.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "Уменьшает высокое 4K с субтитрами, чтобы снизить рывки.",
     "Tone mapping HDR": "Тональная компрессия HDR",
-    "Le décodeur sera pris en compte au prochain démarrage.": "Декодер применится при следующем запуске."
+    "Le décodeur sera pris en compte au prochain démarrage.": "Декодер применится при следующем запуске.",
+    "Menu": "Меню",
+    "Ouvrir un fichier": "Открыть файл"
   },
   "日本語": {
     "  (actif)": "  (有効)",
@@ -5799,7 +5817,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "デコーダーは次の再生から適用されます。",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "字幕付きの縦長4Kを縮小してカクつきを抑えます。",
     "Tone mapping HDR": "HDRトーンマッピング",
-    "Le décodeur sera pris en compte au prochain démarrage.": "デコーダーは次の起動から適用されます。"
+    "Le décodeur sera pris en compte au prochain démarrage.": "デコーダーは次の起動から適用されます。",
+    "Menu": "メニュー",
+    "Ouvrir un fichier": "ファイルを開く"
   },
   "简体中文": {
     "  (actif)": "  (活动)",
@@ -6379,7 +6399,9 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "解码器将在下次播放时生效。",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "缩小带字幕的高 4K，以减少卡顿。",
     "Tone mapping HDR": "HDR 色调映射",
-    "Le décodeur sera pris en compte au prochain démarrage.": "解码器将在下次启动时生效。"
+    "Le décodeur sera pris en compte au prochain démarrage.": "解码器将在下次启动时生效。",
+    "Menu": "菜单",
+    "Ouvrir un fichier": "打开文件"
   },
   "한국어": {
     "  (actif)": "  (활성)",
@@ -6959,6 +6981,8 @@
     "Le décodeur sera pris en compte à la prochaine lecture.": "디코더는 다음 재생부터 적용됩니다.",
     "Réduit un 4K haut avec sous-titres pour limiter les saccades.": "자막이 있는 세로 4K를 줄여 끊김을 줄입니다.",
     "Tone mapping HDR": "HDR 톤 매핑",
-    "Le décodeur sera pris en compte au prochain démarrage.": "디코더는 다음 시작부터 적용됩니다."
+    "Le décodeur sera pris en compte au prochain démarrage.": "디코더는 다음 시작부터 적용됩니다.",
+    "Menu": "메뉴",
+    "Ouvrir un fichier": "파일 열기"
   }
 }
