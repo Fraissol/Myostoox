@@ -1393,15 +1393,15 @@ def _fs_return_to_playlist_mode(app, *args):
     was_pure = bool(getattr(app, "hide_playlist_mode", False))
     was_fs = bool(getattr(app, "is_fullscreen", False))
     try:
-        if was_pure:
-            app.set_hide_playlist_mode(False)
-    except Exception as e:
-        print("return playlist pure:", e, file=sys.stderr)
-    try:
         if was_fs or getattr(app, "is_fullscreen", False):
             app.toggle_video_fullscreen()
     except Exception:
         pass
+    try:
+        if was_pure:
+            app.set_hide_playlist_mode(False)
+    except Exception as e:
+        print("return playlist pure:", e, file=sys.stderr)
     try:
         if bool(getattr(app, "playlist_only_mode", False)):
             app._apply_playlist_only_mode()
