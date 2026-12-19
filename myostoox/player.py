@@ -1165,6 +1165,30 @@ def _wrap_video_sink_with_jitter_queue(app, sink, half_res=True):
             except Exception:
                 pass
 
+        # Colorimétrie dans la chaîne du sink (pas de video-filter playbin).
+        if bool(getattr(app, "colorimetry_enabled", False)) and not hdr_chain:
+            vb = Gst.ElementFactory.make("videobalance", "sink-vbalance")
+            gm = Gst.ElementFactory.make("gamma", "sink-vgamma")
+            if vb is not None:
+                try:
+                    vb.set_property("brightness", float(getattr(app, "color_brightness", 0)))
+                    vb.set_property("contrast", float(getattr(app, "color_contrast", 1)))
+                    vb.set_property("saturation", float(getattr(app, "color_saturation", 1)))
+                except Exception:
+                    pass
+                chain.append(vb)
+                app._video_balance = vb
+            if gm is not None:
+                try:
+                    gm.set_property("gamma", float(getattr(app, "color_gamma", 1)))
+                except Exception:
+                    pass
+                chain.append(gm)
+                app._video_gamma = gm
+            conv = Gst.ElementFactory.make("videoconvert", "video-color-conv")
+            if conv is not None:
+                chain.append(conv)
+
         chain.append(sink)
 
         b = Gst.Bin.new("video-sink-bin")
@@ -2295,6 +2319,19 @@ def _play_file_custom_mkv(app, filename):
         app._cache_video_window_handle()
         app._apply_video_overlay_handle()
         app._nudge_video_redraw()
+        try:
+            def _reapply():
+                try:
+                    app._cache_video_window_handle()
+                    app._apply_video_overlay_handle()
+                    app._nudge_video_redraw()
+                except Exception:
+                    pass
+                return False
+            GLib.timeout_add(400, _reapply)
+            GLib.timeout_add(1200, _reapply)
+        except Exception:
+            pass
     ret = pipe.set_state(Gst.State.PLAYING)
     if ret == Gst.StateChangeReturn.FAILURE:
         app._destroy_custom_pipeline()
