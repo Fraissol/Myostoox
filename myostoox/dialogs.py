@@ -2999,7 +2999,7 @@ def show_about(app, *args):
         dialog.set_logo(pixbuf)
     except Exception: pass
     dialog.set_program_name(APP_NAME)
-    dialog.set_version("1.6.9")
+    dialog.set_version("1.7.0")
     dialog.set_comments(
         app.tr("Un lecteur audio complet en GTK3 et GStreamer")
     )
