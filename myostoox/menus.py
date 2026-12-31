@@ -218,21 +218,45 @@ def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, fi
                 return lab
         return app.tr("Toutes")
 
-    header = Gtk.MenuItem(label=app.tr("Catégorie :") + "  " + _label_for(current))
-    cat_menu = Gtk.Menu()
-    header.set_submenu(cat_menu)
-    submenu.append(header)
-    submenu.append(Gtk.SeparatorMenuItem())
-
     rows = []
     for it in items or []:
         row = _media_row_item(app, it, on_play, cat_chars)
         rows.append((row, str(it.get("category") or "").strip()))
-        submenu.append(row)
+
+    MAX_VISIBLE = 12
+    use_scrolled = len(rows) > MAX_VISIBLE
+
+    # Target menu for category filter and items
+    if use_scrolled:
+        target = Gtk.Menu()
+        scrolled_item = Gtk.MenuItem(label=app.tr("Liste") + "…")
+        scrolled_item.set_submenu(target)
+        submenu.append(scrolled_item)
+    else:
+        target = submenu
+
+    # Category filter header (in target menu)
+    header = Gtk.MenuItem(label=app.tr("Catégorie :") + "  " + _label_for(current))
+    cat_menu = Gtk.Menu()
+    header.set_submenu(cat_menu)
+    target.append(header)
+    target.append(Gtk.SeparatorMenuItem())
+
+    # Items
+    for row, cat in rows:
+        target.append(row)
     if not rows:
         empty = Gtk.MenuItem(label=app.tr("Aucune entrée"))
         empty.set_sensitive(False)
-        submenu.append(empty)
+        target.append(empty)
+
+    # Afficher dans Playlist and Gérer stay in the main submenu
+    submenu.append(Gtk.SeparatorMenuItem())
+    show_pl = Gtk.MenuItem(label=app.tr("Afficher dans Playlist"))
+    def _show_in_playlist(*_a, its=items, is_radio=(filter_key == "radio")):
+        _load_media_into_playlist(app, its, is_radio)
+    show_pl.connect("activate", _show_in_playlist)
+    submenu.append(show_pl)
 
     submenu.append(Gtk.SeparatorMenuItem())
     manage = Gtk.MenuItem()
@@ -262,8 +286,6 @@ def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, fi
             row.set_visible(show)
             if show:
                 any_shown = True
-        if not any_shown and rows:
-            pass
         for item, icid in cat_items:
             mark = "⮜  " if icid == cid else "    "
             item.set_label(mark + _label_for(icid))
@@ -278,15 +300,65 @@ def _fill_media_submenu(app, submenu, items, on_play, manage_text, manage_cb, fi
 
     _apply(current)
     submenu.show_all()
+    if use_scrolled:
+        target.show_all()
     _apply(current)
     try:
         for child in submenu.get_children():
             _clear_item_label_bg(app, child)
         for child in cat_menu.get_children():
             _clear_item_label_bg(app, child)
+        if use_scrolled:
+            for child in target.get_children():
+                _clear_item_label_bg(app, child)
     except Exception:
         pass
 
+
+
+def _load_media_into_playlist(app, items, is_radio):
+    """Charge les radios ou TV dans la playlist avec métadonnées appropriées."""
+    try:
+        app.dismiss_bouquet_playlist()
+    except Exception:
+        pass
+    try:
+        app._playlist_views_detach_clear_reattach(clear_cache=False)
+    except Exception:
+        try:
+            app.playlist.clear()
+        except Exception:
+            pass
+    for it in items or []:
+        url = it.get("url") or ""
+        if not url:
+            continue
+        name = it.get("name") or ""
+        category = it.get("category") or ""
+        country = it.get("country") or ""
+        # Title = name, Artist = category, Album = country
+        try:
+            app.playlist.append([
+                url,
+                name,
+                category,
+                country,
+                "",
+                0.0,
+            ])
+        except Exception:
+            pass
+    try:
+        if getattr(app, "playlist_filter", None) is not None:
+            app.playlist_filter.refilter()
+    except Exception:
+        pass
+    try:
+        app.status_label.set_text(
+            app.tr("Radios chargées") if is_radio else app.tr("Chaînes TV chargées")
+        )
+    except Exception:
+        pass
 
 
 def show_menu(app, button):

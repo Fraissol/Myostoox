@@ -145,7 +145,7 @@ def set_performance_mode(app, mode):
 
 
 
-_DECODER_PREFS = ("auto", "vaapi", "nvidia", "software")
+_DECODER_PREFS = ("auto", "va", "vaapi", "nvidia", "software")
 _HALF_PREFS = ("auto", "on", "off")
 
 
@@ -191,7 +191,17 @@ def apply_decoder_pref(app, pref):
         return
     # matériel : on part des rangs hardware, puis on biaise
     _apply_decoder_performance_mode(app, force_software=False)
-    if pref == "vaapi":
+    if pref == "va":
+        # Prioritize modern VA decoders (vah264dec, vah265dec, etc.)
+        va_modern = ("vah264dec", "vah265dec", "vaav1dec", "vavp8dec", "vavp9dec", "vampeg2dec")
+        for name in va_modern:
+            _gst_set_rank(name, Gst.Rank.PRIMARY + 400)
+        for name in _OTHER_HW_DECODER_NAMES or []:
+            if name not in va_modern:
+                _gst_set_rank(name, Gst.Rank.PRIMARY + 50)
+        for name in _NVIDIA_DECODER_NAMES or []:
+            _gst_set_rank(name, Gst.Rank.PRIMARY + 30)
+    elif pref == "vaapi":
         for name in _OTHER_HW_DECODER_NAMES or []:
             _gst_set_rank(name, Gst.Rank.PRIMARY + 300)
         for name in _NVIDIA_DECODER_NAMES or []:
@@ -291,6 +301,7 @@ def show_performance_dialog(app, *args):
     group = None
     for key, label in (
         ("auto", app.tr("Automatique")),
+        ("va", app.tr("VA (moderne)")),
         ("vaapi", app.tr("VAAPI (Intel / AMD)")),
         ("nvidia", "NVIDIA"),
         ("software", app.tr("Logiciel")),
@@ -400,6 +411,7 @@ def _on_hdr(app, button):
 def _pref_label(key):
     return {
         "auto": "Automatique",
+        "va": "VA (moderne)",
         "vaapi": "VAAPI (Intel / AMD)",
         "nvidia": "NVIDIA",
         "software": "Logiciel",
